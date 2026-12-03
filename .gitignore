@@ -56,3 +56,4 @@ pnpm-lock.yaml
 **/android/.gradle/
 **/ios/build/
 **/ios/Pods/
+.expo
