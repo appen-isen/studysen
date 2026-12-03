@@ -10,6 +10,7 @@ import {
 } from "@/utils/colors";
 import {
     cancelAllScheduledNotifications,
+    getNotificationPermission,
     scheduleCourseNotification
 } from "@/utils/notificationConfig";
 import { mergePlanning } from "@/utils/planning";
@@ -56,7 +57,6 @@ export async function syncData(
     console.log("Début de la synchronisation");
     try {
         const { session } = useSessionStore.getState();
-        const { settings } = useSettingsStore.getState();
         const { setSyncStatus, syncStatus } = useSyncStore.getState();
 
         // Ne pas écraser le badge d'erreur si on est en retry après erreur
@@ -81,28 +81,46 @@ export async function syncData(
         checkForNewPosts();
 
         if (currentWeekPlanning) {
-            // On planifie les notifications pour les cours
-            cancelAllScheduledNotifications().then(() => {
-                if (settings.notificationsEnabled) {
-                    const now = new Date();
-                    currentWeekPlanning.forEach((event) => {
-                        if (
-                            event.className !== "CONGES" &&
-                            new Date(event.start) > now
-                        ) {
-                            scheduleCourseNotification(
-                                event.title || event.subject,
-                                event.room,
-                                new Date(event.start)
-                            );
-                        }
-                    });
-                }
-            });
+            await refreshCourseNotifications(currentWeekPlanning);
         }
     } finally {
         isSyncInProgress = false;
     }
+}
+
+// Sérialise les changements de rappels entre les réglages et la synchronisation.
+let courseNotificationUpdate = Promise.resolve();
+
+export function refreshCourseNotifications(
+    planning = usePlanningStore.getState().planning,
+    cancelWhenDisabled = false
+): Promise<void> {
+    courseNotificationUpdate = courseNotificationUpdate
+        .then(async () => {
+            if (!useSettingsStore.getState().settings.notificationsEnabled) {
+                if (cancelWhenDisabled) await cancelAllScheduledNotifications();
+                return;
+            }
+            if ((await getNotificationPermission()) !== "granted") return;
+
+            await cancelAllScheduledNotifications();
+            for (const event of planning) {
+                if (event.className === "CONGES") continue;
+                await scheduleCourseNotification(
+                    event.title || event.subject,
+                    event.room,
+                    new Date(event.start)
+                );
+            }
+        })
+        .catch((error) => {
+            console.error(
+                "Impossible de mettre à jour les rappels de cours",
+                error
+            );
+        });
+
+    return courseNotificationUpdate;
 }
 
 // Tente une connexion automatique avec les identifiants stockés

@@ -1,7 +1,7 @@
 import useSettingsStore from "@/stores/settingsStore";
 import type * as NotificationsTypes from "expo-notifications";
 import { isRunningInExpoGo } from "expo";
-import { Linking, Platform } from "react-native";
+import { Platform } from "react-native";
 import { API_BASE_URL } from "@/utils/config";
 import Constants from "expo-constants";
 import { fetch } from "expo/fetch";
@@ -20,44 +20,21 @@ Notifications?.setNotificationHandler({
     })
 });
 
-// On demande la permission pour les notifications
-export const requestPermissions = async (openSettings = false) => {
-    //Notifications non supportées ici (web ou Expo Go)
-    if (!Notifications) {
-        return false;
-    }
+export const getNotificationPermission = async () => {
+    if (!Notifications) return "unsupported";
 
-    const status = await Notifications.getPermissionsAsync();
-    if (status.status !== "granted") {
-        const { status: newStatus } =
-            await Notifications.requestPermissionsAsync();
-        if (newStatus !== "granted") {
-            if (openSettings) {
-                //On ouvre les paramètres de l'OS pour les notifications
-                if (Platform.OS === "ios") {
-                    const bundleId =
-                        Constants?.expoConfig?.ios?.bundleIdentifier ?? "";
-                    return Linking.openURL(
-                        `App-Prefs:NOTIFICATIONS_ID&path=${bundleId}`
-                    );
-                }
+    const permission = await Notifications.getPermissionsAsync();
+    if (permission.granted) return "granted";
+    return permission.canAskAgain ? "requestable" : "blocked";
+};
 
-                const packageName =
-                    Constants?.expoConfig?.android?.package ?? "";
-                return Linking.sendIntent(
-                    "android.settings.APP_NOTIFICATION_SETTINGS",
-                    [
-                        {
-                            key: "android.provider.extra.APP_PACKAGE",
-                            value: packageName
-                        }
-                    ]
-                );
-            }
-            return false;
-        }
-    }
-    return true;
+export const requestPermissions = async (): Promise<boolean> => {
+    const permission = await getNotificationPermission();
+    if (permission === "granted") return true;
+    if (permission !== "requestable" || !Notifications) return false;
+
+    const result = await Notifications.requestPermissionsAsync();
+    return result.granted;
 };
 
 export const sendTestNotification = async () => {
@@ -66,6 +43,8 @@ export const sendTestNotification = async () => {
         return;
     }
     try {
+        if ((await getNotificationPermission()) !== "granted") return;
+
         // Configure notification channel for Android
         await Notifications.setNotificationChannelAsync("default", {
             name: "Studysen",
@@ -146,18 +125,7 @@ export const registerForPushNotificationsAsync = async () => {
     }
 
     try {
-        const { status: existingStatus } =
-            await Notifications.getPermissionsAsync();
-
-        let finalStatus = existingStatus;
-        if (existingStatus !== "granted") {
-            const { status } = await Notifications.requestPermissionsAsync();
-            finalStatus = status;
-        }
-
-        if (finalStatus !== "granted") {
-            return;
-        }
+        if ((await getNotificationPermission()) !== "granted") return;
 
         const projectId =
             Constants?.expoConfig?.extra?.eas?.projectId ??
@@ -188,11 +156,15 @@ export const scheduleCourseNotification = async (
         return;
     }
     const { settings } = useSettingsStore.getState();
+    if (!settings.notificationsEnabled) return;
+
     // Date de notification
     const notificationTime = new Date(
         courseTime.getTime() -
             getDelayInMilliseconds(settings.notificationsDelay)
     );
+    if (notificationTime.getTime() <= Date.now()) return;
+
     const notifMessage = `Votre cours de ${courseName}${
         courseRoom ? " en " + courseRoom : ""
     } commence dans ${settings.notificationsDelay}.`;
