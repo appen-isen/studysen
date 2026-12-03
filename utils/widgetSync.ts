@@ -74,7 +74,7 @@ export async function syncPlanningToWidgets(
     const snapshot = buildWidgetSnapshot(planning);
     try {
         if (Platform.OS === "ios") {
-            WidgetDataBridge.setPlanningSnapshot(JSON.stringify(snapshot));
+            WidgetDataBridge?.setPlanningSnapshot(JSON.stringify(snapshot));
         } else if (Platform.OS === "android") {
             const { requestAndroidWidgetsUpdate } = await import(
                 "@/widgets/android/renderWidgets"
@@ -90,7 +90,7 @@ export async function syncPlanningToWidgets(
 export async function clearPlanningWidgets(): Promise<void> {
     try {
         if (Platform.OS === "ios") {
-            WidgetDataBridge.clearPlanningSnapshot();
+            WidgetDataBridge?.clearPlanningSnapshot();
         } else if (Platform.OS === "android") {
             const { requestAndroidWidgetsUpdate } = await import(
                 "@/widgets/android/renderWidgets"
