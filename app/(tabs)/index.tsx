@@ -52,12 +52,15 @@ export default function HomeScreen() {
     const [selectedNote, setSelectedNote] = useState<Note | null>();
     const [noteModalInfoVisible, setNoteModalInfoVisible] = useState(false);
 
-    // Lorsque la page est chargée, on demande les permissions pour les notifications
+    // Demande initiale si au moins un type de notification est activé.
     useEffect(() => {
+        if (!settings.notificationsEnabled && !settings.clubsNotifications) {
+            return;
+        }
         requestPermissions().then((granted) => {
-            // On enregistre l'appareil pour les notifications
-            if (granted && settings.clubsNotifications) {
-                registerDeviceForNotifications(campusToId(settings.campus));
+            const { settings: currentSettings } = useSettingsStore.getState();
+            if (granted && currentSettings.clubsNotifications) {
+                registerDeviceForNotifications(campusToId(currentSettings.campus));
             }
         });
     }, []);
