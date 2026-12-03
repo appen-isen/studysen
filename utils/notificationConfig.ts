@@ -272,7 +272,7 @@ export const registerDeviceForNotifications = async (campus_id: number) => {
                 }
             );
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            console.log("Appareil enregistré pour les notifications:", token);
+            console.log("Appareil enregistré pour les notifications");
         } catch (error) {
             console.error(
                 "Erreur lors de l'enregistrement de l'appareil pour les notifications:",
@@ -295,10 +295,7 @@ export const unregisterDeviceForNotifications = async () => {
                 { method: "DELETE" }
             );
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            console.log(
-                "Appareil désenregistré pour les notifications:",
-                token
-            );
+            console.log("Appareil désenregistré pour les notifications");
         } catch (error) {
             console.error(
                 "Erreur lors du désenregistrement de l'appareil pour les notifications:",
