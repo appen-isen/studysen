@@ -267,6 +267,9 @@ function sendUnknownSubjects<T>(
     extractSubject: (item: T) => string | null,
     validateSubject: (subject: string) => boolean = () => true
 ): void {
+    // La télémétrie ne doit pas collecter les données des sessions de développement.
+    if (__DEV__) return;
+
     const knownSubjects = useSentUnknownSubjectStore.getState().unknownSubjects;
     const newSubjects = new Set<string>();
 
@@ -314,6 +317,8 @@ export function sendUnknownPlanningSubjectsTelemetry(
 
 // Fonction pour envoyer des données de télémétrie pour les matières ou les codes de notes inconnus
 export async function sendUnknownSubjectsTelemetry(subjects: string[]) {
+    if (__DEV__ || subjects.length === 0) return;
+
     try {
         console.log("Nouveaux noms de matière inconnus envoyés :", subjects);
         const res = await fetch(`${API_BASE_URL}/telemetry/submit`, {
@@ -323,7 +328,7 @@ export async function sendUnknownSubjectsTelemetry(subjects: string[]) {
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
     } catch (error) {
-        console.error(
+        console.warn(
             "Erreur lors de l'envoi des données de télémétrie :",
             error
         );

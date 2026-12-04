@@ -1,4 +1,4 @@
-import { View, StyleSheet, ActivityIndicator } from "react-native";
+import { View, StyleSheet, ActivityIndicator, Platform } from "react-native";
 import { Bold, Text } from "@/components/Texts";
 import { Page, PageHeader } from "@/components/Page";
 import { ColorPalette } from "@/constants/Colors";
@@ -38,21 +38,22 @@ export default function Contact() {
     //Ajout d'une image
     const pickImage = async () => {
         try {
-            const { status } =
-                await ImagePicker.requestMediaLibraryPermissionsAsync();
-            //Pas de permission, on affiche une alerte
-            if (status !== "granted") {
-                setErrorMessage(
-                    "Permission refusée. L'accès à la galerie est nécessaire pour sélectionner une image."
-                );
-                setErrorVisible(true);
-                return;
+            if (Platform.OS !== "web") {
+                const { status } =
+                    await ImagePicker.requestMediaLibraryPermissionsAsync();
+                if (status !== "granted") {
+                    setErrorMessage(
+                        "Permission refusée. L'accès à la galerie est nécessaire pour sélectionner une image."
+                    );
+                    setErrorVisible(true);
+                    return;
+                }
             }
 
             //On ouvre la galerie d'images
             const result = await ImagePicker.launchImageLibraryAsync({
-                mediaTypes: ["images", "videos"],
-                allowsEditing: true,
+                mediaTypes: ["images"],
+                allowsEditing: Platform.OS !== "web",
                 quality: 0.7,
                 base64: true
             });

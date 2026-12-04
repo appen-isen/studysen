@@ -11,15 +11,8 @@ export const sendTauriCommand = async (command: string, args: any) => {
     if (typeof window !== "undefined" && "__TAURI__" in window) {
         // @ts-ignore
         const { invoke } = window.__TAURI__.core;
-        try {
-            const result = await invoke(command, args);
-            return result;
-        } catch (error) {
-            console.error("Error invoking Tauri command:", error);
-        }
+        return await invoke(command, args);
     } else {
-        console.warn(
-            "Not in Tauri environment. Skipping Rust command invocation."
-        );
+        throw new Error("Le pont Tauri est indisponible dans ce navigateur.");
     }
 };

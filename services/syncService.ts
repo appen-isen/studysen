@@ -13,7 +13,7 @@ import {
     scheduleCourseNotification
 } from "@/utils/notificationConfig";
 import { mergePlanning } from "@/utils/planning";
-import { API_BASE_URL } from "@/utils/config";
+import { CLUBS_BASE_URL } from "@/utils/config";
 import Session from "@/webAurion/api/Session";
 import { getScheduleDates } from "@/webAurion/utils/PlanningUtils";
 import { PlanningEvent } from "@/webAurion/utils/types";
@@ -116,7 +116,8 @@ async function autoLogin(): Promise<boolean> {
     if (storedUsername && storedPassword) {
         const session = new Session();
         try {
-            await session.login(storedUsername, storedPassword);
+            if (!(await session.login(storedUsername, storedPassword)))
+                return false;
             //On sauvegarde la session dans le store
             setSession(session);
             //On sauvegarde le nom d'utilisateur dans les paramètres
@@ -137,7 +138,7 @@ async function updateNotes() {
     if (!session) return;
     try {
         const fetchedNotes = await session.getNotesApi().fetchNotes();
-        if (fetchedNotes) {
+        if (fetchedNotes && useSessionStore.getState().session === session) {
             // On met à jour les notes dans le store, et on envoie la télémétrie pour les notes inconnues
             useNotesStore.getState().setNotes(fetchedNotes);
             sendUnknownNotesTelemetry(fetchedNotes);
@@ -188,6 +189,7 @@ export async function updatePlanning(
         const currentWeekPlanning = await session
             .getPlanningApi()
             .fetchPlanning(weekOffset);
+        if (useSessionStore.getState().session !== session) return null;
         const updatedPlanning = mergePlanning(planning, currentWeekPlanning);
         setPlanning(updatedPlanning);
         setAlreadySyncedPlanning(
@@ -204,6 +206,7 @@ export async function updatePlanning(
     } catch (error) {
         console.error("Failed to update planning:", error);
     }
+    if (useSessionStore.getState().session !== session) return null;
     setSyncStatus("error");
     scheduleRetryIfNeeded(weekOffset);
     return null;
@@ -213,7 +216,7 @@ export async function updatePlanning(
 async function checkForNewPosts() {
     try {
         const response = await fetch(
-            `${API_BASE_URL}/posts/last/id?campus=${campusToId(
+            `${CLUBS_BASE_URL}/posts/last/id?campus=${campusToId(
                 useSettingsStore.getState().settings.campus
             )}`
         );
@@ -243,7 +246,7 @@ export function startAutoSync() {
     if (syncIntervalId) return;
     // Première synchro immédiate
     useSyncStore.getState().clearAlreadySyncedPlanning();
-    syncData(0, true);
+    syncData();
     syncIntervalId = setInterval(() => {
         syncData();
     }, SYNC_INTERVAL_MS);

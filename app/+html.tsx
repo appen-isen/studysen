@@ -6,9 +6,15 @@ import { ScrollViewStyleReset } from "expo-router/html";
 // do not have access to the DOM or browser APIs.
 export default function Root({ children }: { children: React.ReactNode }) {
     return (
-        <html lang="en">
+        <html lang="fr">
             <head>
                 <meta charSet="utf-8" />
+                <title>Studysen — Cours, notes et vie étudiante</title>
+                <meta
+                    name="description"
+                    content="Retrouve ton emploi du temps WebAurion, tes notes et les actualités des clubs de l’ISEN dans Studysen."
+                />
+                <meta name="theme-color" content="#b33a2c" />
                 <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
                 <meta
                     name="viewport"

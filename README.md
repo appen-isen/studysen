@@ -60,6 +60,89 @@ Note: lorsqu'un club est créé, une demande de validation nous est automatiquem
     ```
 Scannez le QR code affiché dans le terminal sur votre smartphone pour tester l'application.
 
+## Version web
+
+La version web réutilise les écrans de l'application mobile : accueil, cours en
+liste ou à la semaine, détail des cours, notes, clubs, profil et thème clair/sombre.
+Elle nécessite Node.js 22 ou supérieur. Les relais HTTP ne demandent aucune dépendance supplémentaire.
+
+### Développement
+
+```bash
+npm install
+npm run web
+```
+
+Ouvrir l'adresse affichée par Expo. Metro relaie WebAurion et les services
+Studysen sur la même origine : aucune extension CORS ni application Tauri n'est nécessaire.
+Le bouton de démonstration utilise exclusivement des données fictives.
+
+### Version compilée et hébergement
+
+```bash
+npm run build:web
+npm run start:web
+```
+
+Ouvrir `http://127.0.0.1:3000`. Les liens directs vers `/planning`, `/notes`,
+`/rooms` ou `/settings` sont servis par ce même serveur. `GET /healthz` permet de
+vérifier qu'il fonctionne. Pour changer l'adresse d'écoute :
+
+```bash
+HOST=0.0.0.0 PORT=3000 npm run start:web
+```
+
+Le dossier `dist/` seul ne suffit pas : le serveur `server/web.cjs` doit également
+être exécuté, car il fournit les relais `/webAurion`, `/_clubs` et `/_api`.
+Les hôtes distants sont fixés dans le code et les cookies ISEN ne sont jamais
+transmis au backend des clubs.
+
+En production, placer le serveur derrière HTTPS et activer les cookies sécurisés :
+
+```bash
+HOST=127.0.0.1 PORT=3000 WEB_SECURE_COOKIES=1 npm run start:web
+```
+
+Exemple Nginx (dans un serveur HTTPS déjà configuré) :
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:3000;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    client_max_body_size 15m;
+}
+```
+
+Utiliser `WEB_TRUST_PROXY=1` uniquement si le serveur n'est accessible qu'à travers
+un reverse proxy de confiance qui réécrit `X-Forwarded-Proto`.
+Ne pas journaliser les mots de passe, corps de requête ou cookies sur le proxy.
+
+### Session et fonctionnalités
+
+- Connexion avec l'identifiant ENT ISEN Ouest, comme sur WebAurion.
+- Session restaurée à partir du cookie HttpOnly, sans mot de passe dans le stockage du navigateur.
+- Photo personnelle WebAurion affichée dans le profil, conservée uniquement en mémoire pendant la session ; initiales en cas d’absence ou d’erreur.
+- Rechargement du mode démo conservé dans le même onglet, sans identifiants enregistrés.
+- Déconnexion supprimant le cookie et les cours/notes en cache.
+- Les cours et notes sont mis en cache localement ; les erreurs réseau sont signalées.
+- Les notifications natives et widgets restent réservés aux applications mobiles.
+- L'écran Salles affiche les occupations connues du planning personnel : il ne garantit pas
+  la disponibilité globale des salles et n'inclut pas les autres promotions.
+- L'accès aux données réelles reste dépendant du service WebAurion et des droits du compte.
+
+### Vérifications
+
+```bash
+npm run test:web
+npx tsc --noEmit
+npm run build:web
+```
+
+Les tests couvrent les parcours navigateur/mobile/Tauri, la restauration de session,
+les relais, les liens directs, la déconnexion et le refus des requêtes d'origine tierce.
+Ils utilisent des données de test ; aucun identifiant réel n'est inclus dans les sources.
+
 ## Backend
 
 Le backend de l'application permet de gérer la partie vie étudiante (posts, événements, etc.) et est développé en Express.js. Il est facilement déployable en utilisant Docker. Le code source du backend est disponible dans le dépôt [studysen-backend](https://github.com/appen-isen/studysen-backend)

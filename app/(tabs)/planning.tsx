@@ -25,9 +25,11 @@ import { syncData } from "@/services/syncService";
 import { SyncBadge } from "@/components/Sync";
 import { Page, PageHeader } from "@/components/Page";
 import { getResponsiveMaxWidth } from "@/utils/responsive";
+import { useRouter } from "expo-router";
 import { updatePlanning } from "@/services/syncService";
 
 export default function PlanningScreen() {
+    const router = useRouter();
     const { planning } = usePlanningStore();
     const { syncStatus } = useSyncStore();
     const colors = useColors();
@@ -100,6 +102,32 @@ export default function PlanningScreen() {
                     }}
                 />
             </PageHeader>
+
+            <AnimatedPressable
+                accessibilityRole="button"
+                accessibilityLabel="Salles, consulter les occupations connues"
+                onPress={() => router.push("../rooms")}
+                style={[styles.roomsButton, styles.responsiveContainer]}
+            >
+                <MaterialIcons
+                    name="meeting-room"
+                    size={26}
+                    color={colors.primary}
+                />
+                <View style={{ flex: 1, gap: 3 }}>
+                    <Text style={{ fontSize: 16, fontWeight: "600" }}>
+                        Salles
+                    </Text>
+                    <Text style={{ fontSize: 12, color: colors.gray }}>
+                        Consulter les occupations connues
+                    </Text>
+                </View>
+                <MaterialIcons
+                    name="chevron-right"
+                    size={24}
+                    color={colors.primary}
+                />
+            </AnimatedPressable>
 
             {/* Sélecteur de date */}
             <View style={[timeStyles.container, styles.responsiveContainer]}>
@@ -220,6 +248,17 @@ const createStyles = (colors: ColorPalette) =>
     StyleSheet.create({
         container: {
             gap: 25
+        },
+        roomsButton: {
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 12,
+            padding: 16,
+            minHeight: 64,
+            borderRadius: 14,
+            backgroundColor: colors.card,
+            borderWidth: 1,
+            borderColor: colors.border
         },
         responsiveContainer: {
             width: "100%",

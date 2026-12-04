@@ -1,4 +1,5 @@
-import { StyleSheet, TouchableOpacity, View } from "react-native";
+import { isTauri } from "@/utils/desktop";
+import { Platform, StyleSheet, TouchableOpacity, View } from "react-native";
 import { Bold, Text } from "@/components/Texts";
 import { Href, useRouter } from "expo-router";
 import useSessionStore from "@/stores/sessionStore";
@@ -19,7 +20,8 @@ import {
 } from "@/utils/notes";
 import { getSemester } from "@/utils/date";
 import { unregisterDeviceForNotifications } from "@/utils/notificationConfig";
-import { getFirstLetters } from "@/utils/account";
+import { ProfileAvatar } from "@/components/ProfileAvatar";
+import type Session from "@/webAurion/api/Session";
 import { getResponsiveMaxWidth } from "@/utils/responsive";
 import { getCardStyle } from "@/constants/Styles";
 import { stopAutoSync } from "@/services/syncService";
@@ -28,7 +30,26 @@ import { usePostsStore } from "@/stores/clubsStore";
 
 export default function SettingsScreen() {
     const router = useRouter();
-    const { clearSession } = useSessionStore();
+    const { session, clearSession } = useSessionStore();
+    const [photo, setPhoto] = useState<{
+        owner: Session;
+        uri: string | null;
+    } | null>(null);
+    useEffect(() => {
+        if (!session) return;
+        let active = true;
+        session
+            .getProfilePhoto()
+            .then((uri) => {
+                if (active) setPhoto({ owner: session, uri });
+            })
+            .catch(() => {
+                if (active) setPhoto({ owner: session, uri: null });
+            });
+        return () => {
+            active = false;
+        };
+    }, [session]);
     const { clearPlanning } = usePlanningStore();
     const { clearAlreadySyncedPlanning } = useSyncStore();
     const { setLastSeenPostId } = usePostsStore();
@@ -61,21 +82,20 @@ export default function SettingsScreen() {
 
     //Nom de l'utilisateur
     const [username, setUsername] = useState("");
-    const [firstLetters, setFirstLetters] = useState("");
     useEffect(() => {
         if (settings.username) {
             const username = settings.username;
             setUsername(username);
-            //Initiales du prénom et du nom
-            setFirstLetters(getFirstLetters(username));
         }
     }, [settings]);
     return (
         <Page style={styles.container} scrollable={true}>
             <View style={[styles.profileView, styles.responsiveContainer]}>
                 <View style={styles.profilePart}>
-                    {/* Avatar de l'utilisateur avec les initiales */}
-                    <Text style={styles.profileAvatar}>{firstLetters}</Text>
+                    <ProfileAvatar
+                        name={username}
+                        uri={photo?.owner === session ? photo.uri : null}
+                    />
                     {/* Informations de l'utilisateur (Nom et campus) */}
                     <View style={styles.profileContent}>
                         <Text style={styles.profileName}>{username}</Text>
@@ -200,8 +220,25 @@ export default function SettingsScreen() {
                 visible={confirmVisible}
                 message={confirmMessage}
                 setVisible={(visible) => setConfirmVisible(visible)}
-                onConfirm={() => {
+                onConfirm={async () => {
+                    if (Platform.OS === "web" && !isTauri()) {
+                        try {
+                            const result = await fetch(
+                                "/webAurion/_local/logout",
+                                { method: "POST" }
+                            );
+                            if (!result.ok) throw new Error();
+                        } catch {
+                            window.alert(
+                                "Déconnexion impossible. Vérifie la connexion au serveur et réessaie."
+                            );
+                            return;
+                        }
+                    }
                     // Lors de la déconnexion, on supprime les données de l'utilisateur
+                    stopAutoSync();
+                    useSyncStore.getState().setLastSyncDate(null);
+                    setSettings("username", "");
                     clearSession();
                     clearPlanning();
                     clearAlreadySyncedPlanning();
@@ -281,16 +318,6 @@ const createStyles = (colors: ColorPalette) =>
             flexDirection: "row",
             alignItems: "center",
             gap: 15
-        },
-        profileAvatar: {
-            textAlign: "center",
-            textAlignVertical: "center",
-            fontSize: 18,
-            fontWeight: "bold",
-            padding: 12,
-            borderRadius: 999,
-            backgroundColor: colors.primary,
-            color: colors.white
         },
         profileContent: {
             alignItems: "flex-start"

@@ -1,4 +1,5 @@
-import { View, StyleSheet } from "react-native";
+import Constants from "expo-constants";
+import { View, StyleSheet, Platform } from "react-native";
 import { Page, PageHeader } from "@/components/Page";
 import { Text, Bold } from "@/components/Texts";
 import { nativeApplicationVersion, nativeBuildVersion } from "expo-application";
@@ -101,9 +102,16 @@ export default function Credits() {
                     </Text>
                 </View>
                 <Text style={styles.subtitle}>
-                    VERSION {nativeApplicationVersion}
+                    VERSION{" "}
+                    {nativeApplicationVersion ||
+                        Constants.expoConfig?.version ||
+                        "1.3.0"}
                 </Text>
-                <Text style={styles.subtitle}>BUILD {nativeBuildVersion}</Text>
+                <Text style={styles.subtitle}>
+                    {Platform.OS === "web"
+                        ? "VERSION WEB"
+                        : `BUILD ${nativeBuildVersion}`}
+                </Text>
                 {updateId && (
                     <Text style={styles.subtitle}>UPDATE {updateId}</Text>
                 )}
