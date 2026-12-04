@@ -17,16 +17,19 @@ import { startAutoSync, stopAutoSync } from "@/services/syncService";
 //Code correspondant à la bottom nav de l'application
 
 // You can explore the built-in icon families and icons on the web at https://icons.expo.fyi/
-function TabBarIcon(props: {
+function TabBarIcon({
+    name,
+    color
+}: {
     name: keyof typeof MaterialIcons.glyphMap;
     color: ColorValue;
 }) {
-    return <MaterialIcons size={28} {...props} />;
+    return <MaterialIcons size={28} name={name} style={{ color }} />;
 }
 
 export default function TabLayout() {
     //On utilise un hook pour gérer l'état de l'application (arrivée en arrière-plan, en premier plan, etc.)
-    const appState = useRef<AppStateStatus>(AppState.currentState);
+    const appState = useRef(AppState.currentState);
     const hasLaunched = useRef(false);
 
     // Récupérer l'état des nouveaux posts
@@ -50,7 +53,8 @@ export default function TabLayout() {
         const handleAppStateChange = (nextAppState: AppStateStatus) => {
             // Déclencher uniquement si on revient au premier plan APRES le lancement initial
             if (
-                appState.current.match(/inactive|background/) &&
+                (appState.current === "inactive" ||
+                    appState.current === "background") &&
                 nextAppState === "active"
             ) {
                 if (hasLaunched.current) {

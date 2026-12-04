@@ -1,7 +1,11 @@
+import { Appearance } from "react-native";
+
 // Palette des widgets Android, alignée sur constants/Colors.ts (card/black/gray).
-// react-native-android-widget ne suit pas le thème système automatiquement :
-// il faut fournir des arbres "light" et "dark" séparés
 export type WidgetTheme = "light" | "dark";
+
+export function getWidgetTheme(): WidgetTheme {
+    return Appearance.getColorScheme() === "dark" ? "dark" : "light";
+}
 
 export type WidgetColors = {
     background: string;

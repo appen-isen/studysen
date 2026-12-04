@@ -8,6 +8,7 @@ import {
     NEXT_COURSE_WIDGET_NAME,
     PlanningNextCourseWidget
 } from "./PlanningNextCourseWidget";
+import { getWidgetTheme } from "./theme";
 
 // Gère les widgets Android en tâche de fond JS headless (ajout, resize, refresh
 // périodique). Le planning n'est pas relu depuis Zustand mais directement depuis
@@ -26,28 +27,18 @@ export async function widgetTaskHandler(
             ? buildWidgetSnapshot(planning)
             : EMPTY_WIDGET_SNAPSHOT;
 
+    const theme = getWidgetTheme();
+
     switch (widgetInfo.widgetName) {
         case DAY_WIDGET_NAME:
-            renderWidget({
-                light: <PlanningDayWidget snapshot={snapshot} theme="light" />,
-                dark: <PlanningDayWidget snapshot={snapshot} theme="dark" />
-            });
+            renderWidget(
+                <PlanningDayWidget snapshot={snapshot} theme={theme} />
+            );
             break;
         case NEXT_COURSE_WIDGET_NAME:
-            renderWidget({
-                light: (
-                    <PlanningNextCourseWidget
-                        snapshot={snapshot}
-                        theme="light"
-                    />
-                ),
-                dark: (
-                    <PlanningNextCourseWidget
-                        snapshot={snapshot}
-                        theme="dark"
-                    />
-                )
-            });
+            renderWidget(
+                <PlanningNextCourseWidget snapshot={snapshot} theme={theme} />
+            );
             break;
     }
 }

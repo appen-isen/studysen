@@ -177,7 +177,7 @@ export default function ClubsScreen() {
                             <Bold style={styles.noPostsText}>
                                 Aucun post à afficher
                             </Bold>
-                        ) : null
+                        ) : undefined
                     }
                 />
                 {/* Menu pour choisir le campus */}
