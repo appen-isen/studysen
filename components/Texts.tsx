@@ -2,11 +2,12 @@ import {
     TextProps,
     Text as NativeText,
     Animated,
+    useAnimatedValue,
     StyleProp,
     TextStyle
 } from "react-native";
 import useColors from "@/hooks/useColors";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 
 // Fonction pour afficher du texte en gras
 export function Bold(props: TextProps) {
@@ -38,7 +39,7 @@ export function LoadingText({
     style
 }: LoadingTextProps) {
     const colors = useColors();
-    const opacity = useRef(new Animated.Value(0.3)).current;
+    const opacity = useAnimatedValue(0.3);
 
     useEffect(() => {
         const animation = Animated.loop(

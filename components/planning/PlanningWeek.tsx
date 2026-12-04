@@ -151,7 +151,6 @@ export default function PlanningWeek(props: {
         () => createCalendarStyles(colors),
         [colors]
     );
-    const eventStyles = useMemo(() => createEventStyles(colors), [colors]);
     // Regroupement par jour uniquement quand la liste change
     const planning = useMemo(
         () => groupEventsByDay(updatePlanningForListMode(props.events)),
