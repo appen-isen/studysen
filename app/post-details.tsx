@@ -21,7 +21,7 @@ export default function PostDetailsScreen() {
             <Page>
                 <PageHeader title="Post" returnTo="Clubs"></PageHeader>
                 <Text style={{ textAlign: "center", marginTop: 20 }}>
-                    Le post que vous cherchez n'existe pas.
+                    Le post que vous cherchez n&apos;existe pas.
                 </Text>
             </Page>
         );

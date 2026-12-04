@@ -13,8 +13,9 @@ import { updateId } from "expo-updates";
 
 //Les crédits
 export default function Credits() {
-    const [statusColor, setStatusColor] = useState("#5ebc0bff");
+    const [backendAvailable, setBackendAvailable] = useState(true);
     const colors = useColors();
+    const statusColor = backendAvailable ? "#5ebc0bff" : colors.primary;
     const styles = useMemo(() => createStyles(colors), [colors]);
     useEffect(() => {
         //On regarde si le backend est disponible
@@ -27,11 +28,11 @@ export default function Credits() {
                     console.log("Backend disponible");
                 } else {
                     console.log("Backend indisponible");
-                    setStatusColor(colors.primary);
+                    setBackendAvailable(false);
                 }
             } catch (err) {
                 console.log("Backend indisponible", err);
-                setStatusColor(colors.primary);
+                setBackendAvailable(false);
             }
         };
         checkBackend();
@@ -45,7 +46,7 @@ export default function Credits() {
                 <Text style={styles.paragraph}>
                     <Text style={styles.important}>Studysen</Text> est une
                     application créée par le club <Bold>Appen</Bold> du campus
-                    de Nantes de l'école d'ingénieur ISEN.
+                    de Nantes de l&apos;école d&apos;ingénieur ISEN.
                 </Text>
                 <Text style={styles.paragraph}>
                     L’objectif de cette application est de{" "}
@@ -66,7 +67,9 @@ export default function Credits() {
             </View>
             {/* Crédits */}
             <View style={styles.responsiveContainer}>
-                <Bold style={styles.sectionTitle}>Derrière l'application</Bold>
+                <Bold style={styles.sectionTitle}>
+                    Derrière l&apos;application
+                </Bold>
                 <Text style={styles.subtitle}>DÉVELOPPEMENT</Text>
                 <View style={styles.nameContainer}>
                     <Text style={styles.nameBadge}>Dorian DESMARS</Text>

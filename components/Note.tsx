@@ -6,7 +6,7 @@ import { truncateString } from "@/utils/planning";
 import { getSubjectName } from "@/utils/notes";
 import { ColorPalette } from "@/constants/Colors";
 import useColors from "@/hooks/useColors";
-import { getColorFromNoteCode, getSubjectColor } from "@/utils/colors";
+import { getColorFromNoteCode } from "@/utils/colors";
 
 // Composant qui réprésente une note
 export function NoteElement(props: {

@@ -7,7 +7,7 @@ import { ColorPalette } from "@/constants/Colors";
 import useColors from "@/hooks/useColors";
 import { AnimatedPressable } from "@/components/Buttons";
 import { ConfirmModal, ThemeModal } from "@/components/Modals";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import useSettingsStore from "@/stores/settingsStore";
 import { useNotesStore, usePlanningStore } from "@/stores/webaurionStore";
 import { Page } from "@/components/Page";
@@ -60,16 +60,8 @@ export default function SettingsScreen() {
               : "brightness-auto";
 
     //Nom de l'utilisateur
-    const [username, setUsername] = useState("");
-    const [firstLetters, setFirstLetters] = useState("");
-    useEffect(() => {
-        if (settings.username) {
-            const username = settings.username;
-            setUsername(username);
-            //Initiales du prénom et du nom
-            setFirstLetters(getFirstLetters(username));
-        }
-    }, [settings]);
+    const username = settings.username ?? "";
+    const firstLetters = username ? getFirstLetters(username) : "";
     return (
         <Page style={styles.container} scrollable={true}>
             <View style={[styles.profileView, styles.responsiveContainer]}>
@@ -163,7 +155,7 @@ export default function SettingsScreen() {
                     title="Notifications"
                     text={
                         <>
-                            Soyez informés de la <Bold>salle</Bold>, de l'
+                            Soyez informés de la <Bold>salle</Bold>, de l&apos;
                             <Bold>heure</Bold> et de la <Bold>matière</Bold>{" "}
                             avant votre cours.
                         </>
@@ -175,8 +167,9 @@ export default function SettingsScreen() {
                     title="Signaler un problème"
                     text={
                         <>
-                            Des <Bold>problèmes</Bold> lors de l'utilisation de
-                            l'application ? <Bold>Contactez</Bold> nous !
+                            Des <Bold>problèmes</Bold> lors de
+                            l&apos;utilisation de l&apos;application ?{" "}
+                            <Bold>Contactez</Bold> nous !
                         </>
                     }
                     icon="bug-report"
@@ -186,8 +179,9 @@ export default function SettingsScreen() {
                     title="Application"
                     text={
                         <>
-                            Plus d'informations sur l'<Bold>application</Bold>{" "}
-                            et l'<Bold>équipe</Bold> derrière celle-ci.
+                            Plus d&apos;informations sur l&apos;
+                            <Bold>application</Bold> et l&apos;
+                            <Bold>équipe</Bold> derrière celle-ci.
                         </>
                     }
                     icon="apps"

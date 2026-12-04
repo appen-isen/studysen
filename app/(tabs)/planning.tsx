@@ -20,15 +20,13 @@ import { AnimatedPressable, Toggle } from "@/components/Buttons";
 import EventModal from "@/components/modals/EventModal";
 import { findEvent } from "@/utils/planning";
 import { usePlanningStore } from "@/stores/webaurionStore";
-import { useSyncStore } from "@/stores/syncStore";
-import { syncData , updatePlanning } from "@/services/syncService";
+import { syncData, updatePlanning } from "@/services/syncService";
 import { SyncBadge } from "@/components/Sync";
 import { Page, PageHeader } from "@/components/Page";
 import { getResponsiveMaxWidth } from "@/utils/responsive";
 
 export default function PlanningScreen() {
     const { planning } = usePlanningStore();
-    const { syncStatus } = useSyncStore();
     const colors = useColors();
     const styles = useMemo(() => createStyles(colors), [colors]);
     const timeStyles = useMemo(() => createTimeStyles(colors), [colors]);

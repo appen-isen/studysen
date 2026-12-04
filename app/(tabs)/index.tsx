@@ -6,7 +6,6 @@ import { ColorPalette } from "@/constants/Colors";
 import useColors from "@/hooks/useColors";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useNotesStore, usePlanningStore } from "@/stores/webaurionStore";
-import { useSyncStore } from "@/stores/syncStore";
 import { syncData } from "@/services/syncService";
 import { Note, PlanningEvent } from "@/webAurion/utils/types";
 import {
@@ -36,7 +35,6 @@ export default function HomeScreen() {
     const router = useRouter();
     const { notes } = useNotesStore();
     const { settings } = useSettingsStore();
-    const { syncStatus } = useSyncStore();
     const colors = useColors();
     const styles = useMemo(() => createStyles(colors), [colors]);
     const sectionStyles = useMemo(() => createSectionStyles(colors), [colors]);
@@ -54,13 +52,16 @@ export default function HomeScreen() {
 
     // Demande initiale si au moins un type de notification est activé.
     useEffect(() => {
+        const { settings } = useSettingsStore.getState();
         if (!settings.notificationsEnabled && !settings.clubsNotifications) {
             return;
         }
         requestPermissions().then((granted) => {
             const { settings: currentSettings } = useSettingsStore.getState();
             if (granted && currentSettings.clubsNotifications) {
-                registerDeviceForNotifications(campusToId(currentSettings.campus));
+                registerDeviceForNotifications(
+                    campusToId(currentSettings.campus)
+                );
             }
         });
     }, []);
@@ -145,7 +146,7 @@ export default function HomeScreen() {
                     {getCurrentEvent(formattedPlanning) === null &&
                         getNextEventToday(formattedPlanning) === null && (
                             <Text style={styles.noEventText}>
-                                Aucun événement à venir aujourd'hui
+                                Aucun événement à venir aujourd&apos;hui
                             </Text>
                         )}
                 </View>

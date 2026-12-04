@@ -1,10 +1,11 @@
-import { JSX, useEffect, useMemo, useRef, useState } from "react";
+import { JSX, useEffect, useMemo, useState } from "react";
 import {
     ButtonProps,
     Pressable,
     StyleSheet,
     ActivityIndicator,
     Animated,
+    useAnimatedValue,
     GestureResponderEvent,
     StyleProp,
     ViewStyle,
@@ -82,7 +83,7 @@ export const AnimatedPressable: React.FC<AnimatedPressableProps> = ({
     scale = 0.8,
     ...rest // Capture any additional Pressable props
 }) => {
-    const scaleAnim = useRef(new Animated.Value(1)).current;
+    const scaleAnim = useAnimatedValue(1);
 
     const handlePressIn = () => {
         Animated.spring(scaleAnim, {
@@ -154,12 +155,13 @@ export const MultiToggle = ({
     const [dimensions, setDimensions] = useState<
         { width: number; left: number }[]
     >([]);
-    const animatedLeft = useRef(new Animated.Value(0)).current;
-    const animatedWidth = useRef(new Animated.Value(0)).current;
+    const animatedLeft = useAnimatedValue(0);
+    const animatedWidth = useAnimatedValue(0);
 
     useEffect(() => {
-        if (dimensions.length === options.length) {
-            const { width, left } = dimensions[selectedIndex];
+        const selectedDimensions = dimensions[selectedIndex];
+        if (dimensions.length === options.length && selectedDimensions) {
+            const { width, left } = selectedDimensions;
             // Animation de la largeur et de la position du slider
             Animated.parallel([
                 Animated.spring(animatedLeft, {
@@ -172,7 +174,13 @@ export const MultiToggle = ({
                 })
             ]).start();
         }
-    }, [selectedIndex, dimensions]);
+    }, [
+        selectedIndex,
+        dimensions,
+        options.length,
+        animatedLeft,
+        animatedWidth
+    ]);
 
     // Dimension de chaque option
     const handleOptionLayout = (index: number, event: LayoutChangeEvent) => {

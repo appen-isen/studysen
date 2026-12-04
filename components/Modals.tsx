@@ -4,16 +4,15 @@ import {
     StyleSheet,
     Image,
     TouchableWithoutFeedback,
-    TouchableOpacity,
-    Animated
+    TouchableOpacity
 } from "react-native";
 import { Text } from "@/components/Texts";
-import { AnimatedPressable, Button } from "@/components/Buttons";
-import { ReactNode, useEffect, useMemo, useRef } from "react";
+import { Button } from "@/components/Buttons";
+import { ReactNode, useMemo } from "react";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { ColorPalette } from "@/constants/Colors";
 import useColors from "@/hooks/useColors";
-import { FontAwesome6, MaterialIcons } from "@expo/vector-icons";
+import { MaterialIcons } from "@expo/vector-icons";
 import { getResponsiveMaxWidth } from "@/utils/responsive";
 import type { ThemePreference } from "@/stores/settingsStore";
 
