@@ -1,3 +1,4 @@
+import useSessionStore from "@/stores/sessionStore";
 import { ReactNode, useMemo } from "react";
 import { Text } from "@/components/Texts";
 import { ColorPalette } from "@/constants/Colors";
@@ -18,6 +19,7 @@ export function Page(props: {
         React.ComponentProps<typeof RefreshControl>
     >;
 }) {
+    const demo = useSessionStore((state) => state.session?.isDemo());
     const colors = useColors();
     const pageStyles = useMemo(() => createPageStyles(colors), [colors]);
     const contentStyle = [
@@ -39,6 +41,19 @@ export function Page(props: {
                 keyboardDismissMode={props.keyboardDismissMode}
                 refreshControl={props.refreshControl}
             >
+                {demo && (
+                    <Text
+                        accessibilityLiveRegion="polite"
+                        style={{
+                            padding: 12,
+                            textAlign: "center",
+                            color: colors.primary,
+                            fontWeight: "600"
+                        }}
+                    >
+                        Mode démonstration · données fictives
+                    </Text>
+                )}
                 {props.children}
             </ScrollView>
         </SafeAreaView>

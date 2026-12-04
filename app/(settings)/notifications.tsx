@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { View, StyleSheet } from "react-native";
+import { View, StyleSheet, Platform } from "react-native";
 import { Button, MultiToggle } from "@/components/Buttons";
 import { MaterialIcons } from "@expo/vector-icons";
 import { ColorPalette } from "@/constants/Colors";
@@ -39,6 +39,7 @@ export default function NotifSettings() {
     );
 
     useEffect(() => {
+        if (Platform.OS === "web") return;
         // Si les notifications sont actives
         if (settings.notificationsEnabled) {
             // On demande les permissions pour les notifications
@@ -83,6 +84,18 @@ export default function NotifSettings() {
         //On supprime les notifications déjà plannifiées
         cancelAllScheduledNotifications();
     };
+
+    if (Platform.OS === "web")
+        return (
+            <Page scrollable>
+                <PageHeader title="Notifications" returnTo="Profil" />
+                <Text>
+                    Les rappels de cours et notifications des clubs sont
+                    disponibles dans l’application mobile Studysen. Ils ne sont
+                    pas envoyés par cette version web.
+                </Text>
+            </Page>
+        );
 
     return (
         <Page style={styles.container} scrollable={true}>

@@ -5,13 +5,17 @@ import { initializeWebaurionStores } from "@/stores/webaurionStore";
 import { initializePostsStore } from "@/stores/clubsStore";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
 import { useFonts } from "expo-font";
-import { Stack } from "expo-router";
+import { Stack, useRouter } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect, useState } from "react";
 import { StatusBar } from "expo-status-bar";
 import useColors, { useColorScheme_ } from "@/hooks/useColors";
 import * as SystemUI from "expo-system-ui";
 import "react-native-reanimated";
+import { ActivityIndicator, Platform, View, Text } from "react-native";
+import useSessionStore from "@/stores/sessionStore";
+import { stopAutoSync } from "@/services/syncService";
+import { clearAcademicData } from "@/utils/sessionData";
 
 //Layout par défaut de l'application
 export { ErrorBoundary } from "expo-router";
@@ -47,11 +51,33 @@ export default function RootLayout() {
             await initializePostsStore();
         };
         //On initialise les stores
-        initStores().then(() => setStoreLoaded(true));
+        initStores()
+            .catch(() => {
+                // Defaults remain usable if a browser denies access to local storage.
+            })
+            .finally(() => setStoreLoaded(true));
     }, []);
 
     if (!loaded || !storeLoaded) {
-        return null;
+        return (
+            <View
+                style={{
+                    flex: 1,
+                    justifyContent: "center",
+                    alignItems: "center",
+                    gap: 16,
+                    backgroundColor: "#fff"
+                }}
+            >
+                <ActivityIndicator
+                    color="#b33a2c"
+                    accessibilityLabel="Chargement de Studysen"
+                />
+                <Text style={{ color: "#242424", fontSize: 16 }}>
+                    Chargement de Studysen…
+                </Text>
+            </View>
+        );
     }
 
     return <RootLayoutNav />;
@@ -59,6 +85,19 @@ export default function RootLayout() {
 
 //Il s'agit de la navigation principale de l'application
 function RootLayoutNav() {
+    const router = useRouter();
+    useEffect(() => {
+        if (Platform.OS !== "web") return;
+        const expired = () => {
+            stopAutoSync();
+            useSessionStore.getState().clearSession();
+            clearAcademicData();
+            router.replace("/login");
+        };
+        window.addEventListener("studysen:session-expired", expired);
+        return () =>
+            window.removeEventListener("studysen:session-expired", expired);
+    }, [router]);
     const colorScheme = useColorScheme_();
     const colors = useColors();
 

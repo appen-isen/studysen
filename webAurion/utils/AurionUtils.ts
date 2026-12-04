@@ -72,6 +72,70 @@ export function getName(html: string): string {
     return "";
 }
 
+// Section IDs come from the authenticated sidebar, not from a fixed campus ID.
+export function getSidebarSectionId(
+    html: string,
+    label: string
+): string | null {
+    const parser = load(html);
+    const item = parser(".ui-menuitem-text")
+        .filter((_, el) => parser(el).text().trim() === label)
+        .first();
+    const classes = item.closest("li").attr("class") || "";
+    return classes.match(/(?:^|\s)submenu_(\d+)(?:\s|$)/)?.[1] || null;
+}
+
+export function getJSFUpdateHtml(response: string): string {
+    if (!response.includes("<partial-response")) return response;
+    const parser = load(response, { xmlMode: true });
+    return parser("update")
+        .filter(
+            (_, el) =>
+                !(parser(el).attr("id") || "").includes("javax.faces.ViewState")
+        )
+        .map((_, el) => parser(el).text())
+        .get()
+        .join("\n");
+}
+
+export function getResponseViewState(response: string): string | undefined {
+    const input = getViewState(response);
+    if (input) return input;
+    const parser = load(response, { xmlMode: true });
+    return (
+        parser("update")
+            .filter((_, el) =>
+                (parser(el).attr("id") || "").includes("javax.faces.ViewState")
+            )
+            .first()
+            .text()
+            .trim() || undefined
+    );
+}
+
+// Only the photo widget on the current user's information page is eligible.
+export function getProfilePhotoPath(html: string): string | null {
+    const parser = load(html);
+    const src = parser('img[id$=":photo"]').first().attr("src");
+    if (!src) return null;
+    try {
+        const url = new URL(
+            src,
+            "https://web.isen-ouest.fr/webAurion/faces/Planning.xhtml"
+        );
+        if (
+            url.origin !== "https://web.isen-ouest.fr" ||
+            !url.pathname.startsWith("/webAurion/") ||
+            url.username ||
+            url.password
+        )
+            return null;
+        return url.pathname + url.search;
+    } catch {
+        return null;
+    }
+}
+
 /**
  * Extrait le sidebar_menuid correspondant à un texte donné dans le menu.
  * @param {string} html - Le contenu HTML à parser

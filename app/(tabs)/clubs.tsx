@@ -4,7 +4,7 @@ import { FlatList, StyleSheet, View, RefreshControl } from "react-native";
 import { Post } from "../post-details";
 import { DotLoader } from "@/components/Sync";
 import { useEffect, useMemo, useState, useCallback } from "react";
-import { API_BASE_URL } from "@/utils/config";
+import { CLUBS_BASE_URL } from "@/utils/config";
 import { ColorPalette } from "@/constants/Colors";
 import useColors from "@/hooks/useColors";
 import { Bold, Text } from "@/components/Texts";
@@ -21,6 +21,7 @@ import useSessionStore from "@/stores/sessionStore";
 import { generateDemoPosts } from "@/webAurion/utils/demo";
 
 export default function ClubsScreen() {
+    const [fetchError, setFetchError] = useState<string | null>(null);
     const [posts, setPosts] = useState<PostType[]>([]);
     const [isFirstLoading, setIsFirstLoading] = useState(true);
     const [isLoading, setIsLoading] = useState(true);
@@ -53,19 +54,29 @@ export default function ClubsScreen() {
         try {
             //On récupère le X dernier post
             const response = await fetch(
-                `${API_BASE_URL}/posts/last?offset=${offset}&campus=${campusToId(
+                `${CLUBS_BASE_URL}/posts/last?offset=${offset}&campus=${campusToId(
                     useSettingsStore.getState().settings.campus
                 )}`
             );
-            if (!response.ok) return null;
+            if (!response.ok) {
+                if (response.status !== 404)
+                    setFetchError(
+                        "Les actualités des clubs sont momentanément indisponibles."
+                    );
+                return null;
+            }
             return (await response.json()) as PostType;
         } catch (error) {
+            setFetchError(
+                "Impossible de charger les actualités. Vérifie ta connexion."
+            );
             return null;
         }
     };
 
     // Fonction pour rafraîchir les posts
     const onRefresh = async () => {
+        setFetchError(null);
         setIsRefreshing(true);
 
         // Réinitialiser les états
@@ -149,6 +160,22 @@ export default function ClubsScreen() {
                         />
                     </AnimatedPressable>
                 </PageHeader>
+                <AnimatedPressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Actualiser les actualités des clubs"
+                    disabled={isRefreshing}
+                    onPress={() => void onRefresh()}
+                    style={{ padding: 12, alignSelf: "flex-end" }}
+                >
+                    <Text style={{ color: colors.primary }}>
+                        {isRefreshing ? "Actualisation…" : "Actualiser"}
+                    </Text>
+                </AnimatedPressable>
+                {fetchError && (
+                    <Text accessibilityRole="alert" style={{ padding: 12 }}>
+                        {fetchError}
+                    </Text>
+                )}
                 <FlatList
                     data={posts}
                     contentContainerStyle={styles.scrollContainer}
@@ -175,7 +202,9 @@ export default function ClubsScreen() {
                             <DotLoader />
                         ) : !hasMore && posts.length === 0 ? (
                             <Bold style={styles.noPostsText}>
-                                Aucun post à afficher
+                                {fetchError
+                                    ? "Réessaie avec le bouton Actualiser."
+                                    : "Aucun post à afficher"}
                             </Bold>
                         ) : null
                     }

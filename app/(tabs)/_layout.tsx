@@ -1,6 +1,10 @@
 import React, { useEffect, useRef } from "react";
 import { MaterialIcons } from "@expo/vector-icons";
-import { Tabs } from "expo-router";
+import { Tabs, useRouter } from "expo-router";
+import { Platform, ActivityIndicator } from "react-native";
+import { useWebSession } from "@/hooks/useWebSession";
+import { isTauri } from "@/utils/desktop";
+import Session from "@/webAurion/api/Session";
 import useColors from "@/hooks/useColors";
 import {
     AppState,
@@ -12,6 +16,7 @@ import {
 import { AnimatedPressable } from "@/components/Buttons";
 import { useSyncStore } from "@/stores/syncStore";
 import { usePostsStore } from "@/stores/clubsStore";
+import useSessionStore from "@/stores/sessionStore";
 import { startAutoSync, stopAutoSync } from "@/services/syncService";
 
 //Code correspondant à la bottom nav de l'application
@@ -46,6 +51,12 @@ export default function TabLayout() {
         }
     };
 
+    const { session, browser, restoring } = useWebSession();
+    useEffect(() => {
+        if (session || !browser) startAutoSync();
+        return () => stopAutoSync();
+    }, [session, browser]);
+
     useEffect(() => {
         const handleAppStateChange = (nextAppState: AppStateStatus) => {
             // Déclencher uniquement si on revient au premier plan APRES le lancement initial
@@ -70,6 +81,14 @@ export default function TabLayout() {
         return () => subscription.remove();
     }, []);
 
+    if (browser && (!session || restoring))
+        return (
+            <ActivityIndicator
+                accessibilityLabel="Chargement de la session"
+                style={{ flex: 1 }}
+                color={colors.primary}
+            />
+        );
     return (
         <Tabs
             screenOptions={{

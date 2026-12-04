@@ -1,6 +1,7 @@
 import {
     ActivityIndicator,
     KeyboardAvoidingView,
+    Platform,
     Pressable,
     StyleSheet,
     View
@@ -25,6 +26,10 @@ import { unregisterDeviceForNotifications } from "@/utils/notificationConfig";
 import { getResponsiveMaxWidth } from "@/utils/responsive";
 import { startAutoSync } from "@/services/syncService";
 
+import { isTauri } from "@/utils/desktop";
+import { useWebSession } from "@/hooks/useWebSession";
+import { clearAcademicData } from "@/utils/sessionData";
+
 export default function LoginScreen() {
     const router = useRouter();
     const { setSession } = useSessionStore();
@@ -34,8 +39,10 @@ export default function LoginScreen() {
     const styles = useMemo(() => createStyles(colors), [colors]);
     const helpStyles = useMemo(() => createHelpStyles(colors), [colors]);
 
-    //Connexion automatique
+    const { restoring } = useWebSession(false);
+    // Native apps retain credentials in their encrypted store; browsers use cookies.
     useEffect(() => {
+        if (Platform.OS === "web" && !isTauri()) return;
         const fetchStoredCredentials = async () => {
             //On récupère les identifiants stockés dans le secure store
             const storedUsername = await getSecureStoreItem("username");
@@ -72,7 +79,8 @@ export default function LoginScreen() {
 
     //Gestion de la connexion
     const handleLogin = async () => {
-        if (username === "" || password === "") {
+        if (authenticating) return;
+        if (username.trim() === "" || password === "") {
             setErrorMessage("Veuillez remplir tous les champs");
             setErrorVisible(true);
             return;
@@ -83,10 +91,12 @@ export default function LoginScreen() {
         const session = new Session();
 
         session
-            .login(username, password)
+            .login(username.trim(), password)
             .then(async (res) => {
                 if (res) {
+                    clearAcademicData();
                     setSession(session);
+                    setPassword("");
                     //On sauvegarde la session lorsque l'utilisateur relance l'app
                     if (rememberMe) {
                         await setSecureStoreItem("username", username);
@@ -159,9 +169,16 @@ export default function LoginScreen() {
                         Utilisez les identifiants de l'ENT
                     </Text>
                 </View>
+                {restoring && (
+                    <Text accessibilityLiveRegion="polite">
+                        Vérification de la session…
+                    </Text>
+                )}
                 {/* Champs */}
                 <View style={styles.fieldsBox}>
                     <Input
+                        accessibilityLabel="Identifiant ENT"
+                        editable={!authenticating}
                         placeholder="Nom d'utilisateur (p_nom)"
                         icon="account-circle"
                         onChangeText={(text) => setUsername(text)}
@@ -172,6 +189,10 @@ export default function LoginScreen() {
                         numberOfLines={1}
                     />
                     <Input
+                        accessibilityLabel="Mot de passe"
+                        editable={!authenticating}
+                        onSubmitEditing={() => void handleLogin()}
+                        returnKeyType="go"
                         placeholder="Mot de passe"
                         icon="key"
                         onChangeText={(text) => setPassword(text)}
@@ -182,12 +203,14 @@ export default function LoginScreen() {
                         numberOfLines={1}
                         password
                     />
-                    <Checkbox
-                        status={rememberMe ? "checked" : "unchecked"}
-                        onPress={() => setRememberMe(!rememberMe)}
-                        color={colors.primary}
-                        text="Se souvenir de moi"
-                    />
+                    {(Platform.OS !== "web" || isTauri()) && (
+                        <Checkbox
+                            status={rememberMe ? "checked" : "unchecked"}
+                            onPress={() => setRememberMe(!rememberMe)}
+                            color={colors.primary}
+                            text="Se souvenir de moi"
+                        />
+                    )}
                 </View>
                 {/* Boutons du bas */}
                 <View style={styles.actionBox}>
@@ -197,6 +220,26 @@ export default function LoginScreen() {
                         style={styles.actionLogin}
                         isLoading={authenticating}
                     ></Button>
+                    {Platform.OS === "web" && !isTauri() && (
+                        <Pressable
+                            accessibilityRole="button"
+                            onPress={async () => {
+                                if (authenticating) return;
+                                const demo = new Session();
+                                await demo.login("demo", "demo");
+                                clearAcademicData();
+                                setSession(demo);
+                                setSettings("username", demo.getUsername());
+                                startAutoSync();
+                                router.replace("/(tabs)");
+                            }}
+                            style={styles.actionHelp}
+                        >
+                            <Text>
+                                Découvrir avec des données de démonstration
+                            </Text>
+                        </Pressable>
+                    )}
                     <Pressable
                         onPress={() => setHelpVisible(true)}
                         style={styles.actionHelp}

@@ -11,6 +11,10 @@ class NotesApi {
 
     // Récupération des notes
     public fetchNotes(): Promise<NotesList[]> {
+        return this.session.runExclusive(() => this.fetchNotesUnlocked());
+    }
+
+    private fetchNotesUnlocked(): Promise<NotesList[]> {
         return new Promise<NotesList[]>(async (resolve, reject) => {
             //Mode démo
             if (this.session.isDemo()) {

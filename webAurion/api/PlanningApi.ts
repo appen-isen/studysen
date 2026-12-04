@@ -32,6 +32,14 @@ class PlanningApi {
 
     // Récupération de l'emploi du temps en fonction de la date de début et de fin (timestamps en millisecondes)
     public fetchPlanning(weeksFromNow?: number): Promise<PlanningEvent[]> {
+        return this.session.runExclusive(() =>
+            this.fetchPlanningUnlocked(weeksFromNow)
+        );
+    }
+
+    private fetchPlanningUnlocked(
+        weeksFromNow?: number
+    ): Promise<PlanningEvent[]> {
         return new Promise<PlanningEvent[]>(async (resolve, reject) => {
             //Mode démo
             if (this.session.isDemo()) {
@@ -62,6 +70,14 @@ class PlanningApi {
     // Récupération de la description d'un cours (elle n'est pas incluse dans l'emploi du temps)
     // Retourne une chaîne vide si le cours n'a pas de description
     public fetchEventDescription(event: PlanningEvent): Promise<string> {
+        return this.session.runExclusive(() =>
+            this.fetchEventDescriptionUnlocked(event)
+        );
+    }
+
+    private fetchEventDescriptionUnlocked(
+        event: PlanningEvent
+    ): Promise<string> {
         return new Promise<string>(async (resolve, reject) => {
             //Mode démo
             if (this.session.isDemo()) {
