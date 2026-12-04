@@ -1,3 +1,5 @@
+import "../global.css";
+import { PortalHost } from "@rn-primitives/portal";
 import { initializeSettingsStore } from "@/stores/settingsStore";
 import { initializeSyncStores } from "@/stores/syncStore";
 import { initializeTelemetryStores } from "@/stores/telemetryStore";
@@ -6,10 +8,12 @@ import { initializePostsStore } from "@/stores/clubsStore";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
 import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
+import { ThemeProvider } from "expo-router/react-navigation";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect, useState } from "react";
 import { StatusBar } from "expo-status-bar";
 import useColors, { useColorScheme_ } from "@/hooks/useColors";
+import { NAV_THEME } from "@/lib/theme";
 import * as SystemUI from "expo-system-ui";
 import "react-native-reanimated";
 
@@ -67,7 +71,7 @@ function RootLayoutNav() {
     }, [colors.background]);
 
     return (
-        <>
+        <ThemeProvider value={NAV_THEME[colorScheme]}>
             {/* Texte sombre en thème clair, texte clair en thème sombre, fond transparent */}
             <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
             <Stack
@@ -88,6 +92,7 @@ function RootLayoutNav() {
                     }}
                 />
             </Stack>
-        </>
+            <PortalHost />
+        </ThemeProvider>
     );
 }
