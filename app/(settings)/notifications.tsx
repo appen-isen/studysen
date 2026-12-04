@@ -28,25 +28,30 @@ export default function NotifSettings() {
     const permissionActionPending = useRef(false);
 
     const previousPermission = useRef<typeof permission>(undefined);
-    const refreshPermission = useCallback(async () => {
-        try {
-            const current = await getNotificationPermission();
-            const previous = previousPermission.current;
-            previousPermission.current = current;
-            setPermission(current);
-            if (previous && previous !== "granted" && current === "granted") {
-                const { settings } = useSettingsStore.getState();
-                if (settings.clubsNotifications) {
-                    void registerDeviceForNotifications(
-                        campusToId(settings.campus)
-                    );
-                }
-                void refreshCourseNotifications();
-            }
-        } catch {
-            setActionFailed(true);
-        }
-    }, []);
+    const refreshPermission = useCallback(
+        () =>
+            getNotificationPermission()
+                .then((current) => {
+                    const previous = previousPermission.current;
+                    previousPermission.current = current;
+                    setPermission(current);
+                    if (
+                        previous &&
+                        previous !== "granted" &&
+                        current === "granted"
+                    ) {
+                        const { settings } = useSettingsStore.getState();
+                        if (settings.clubsNotifications) {
+                            void registerDeviceForNotifications(
+                                campusToId(settings.campus)
+                            );
+                        }
+                        void refreshCourseNotifications();
+                    }
+                })
+                .catch(() => setActionFailed(true)),
+        []
+    );
 
     useEffect(() => {
         void refreshPermission();

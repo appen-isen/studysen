@@ -1,4 +1,4 @@
-import { Page, PageHeader } from "@/components/Page";
+import { PageHeader } from "@/components/Page";
 import { PostType } from "@/utils/types";
 import { FlatList, StyleSheet, View, RefreshControl } from "react-native";
 import { Post } from "../post-details";
@@ -20,6 +20,28 @@ import { useFocusEffect } from "expo-router";
 import useSessionStore from "@/stores/sessionStore";
 import { generateDemoPosts } from "@/webAurion/utils/demo";
 
+const fetchLatestPost = async (offset: number): Promise<PostType | null> => {
+    // Pour l'utilisateur en mode démo, on renvoie un post de démo
+    if (useSessionStore.getState().session?.isDemo()) {
+        if (offset === 0) {
+            return generateDemoPosts()[0];
+        }
+        return null;
+    }
+    try {
+        //On récupère le X dernier post
+        const response = await fetch(
+            `${API_BASE_URL}/posts/last?offset=${offset}&campus=${campusToId(
+                useSettingsStore.getState().settings.campus
+            )}`
+        );
+        if (!response.ok) return null;
+        return (await response.json()) as PostType;
+    } catch {
+        return null;
+    }
+};
+
 export default function ClubsScreen() {
     const [posts, setPosts] = useState<PostType[]>([]);
     const [isFirstLoading, setIsFirstLoading] = useState(true);
@@ -39,30 +61,6 @@ export default function ClubsScreen() {
             markPostsAsViewed();
         }, [markPostsAsViewed])
     );
-
-    const fetchLatestPost = async (
-        offset: number
-    ): Promise<PostType | null> => {
-        // Pour l'utilisateur en mode démo, on renvoie un post de démo
-        if (useSessionStore.getState().session?.isDemo()) {
-            if (offset === 0) {
-                return generateDemoPosts()[0];
-            }
-            return null;
-        }
-        try {
-            //On récupère le X dernier post
-            const response = await fetch(
-                `${API_BASE_URL}/posts/last?offset=${offset}&campus=${campusToId(
-                    useSettingsStore.getState().settings.campus
-                )}`
-            );
-            if (!response.ok) return null;
-            return (await response.json()) as PostType;
-        } catch (error) {
-            return null;
-        }
-    };
 
     // Fonction pour rafraîchir les posts
     const onRefresh = async () => {
@@ -109,7 +107,7 @@ export default function ClubsScreen() {
     // Chargement initial des 3 premiers posts
     useEffect(() => {
         const loadInitialPosts = async () => {
-            let localOffset = offset;
+            let localOffset = 0;
             for (let i = 0; i < 3; i++) {
                 const newPost = await fetchLatestPost(localOffset);
                 if (newPost) {

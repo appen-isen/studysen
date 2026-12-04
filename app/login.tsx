@@ -1,5 +1,4 @@
 import {
-    ActivityIndicator,
     KeyboardAvoidingView,
     Pressable,
     StyleSheet,
@@ -16,7 +15,7 @@ import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { Dropdown, ErrorModal } from "@/components/Modals";
 
 import useSessionStore from "@/stores/sessionStore";
-import Session from "@/webAurion/api/Session";
+import { Session } from "@/webAurion/api/Session";
 import { getSecureStoreItem, setSecureStoreItem } from "@/stores/secureStore";
 import useSettingsStore, { CAMPUS } from "@/stores/settingsStore";
 import { Sheet } from "@/components/Sheet";
@@ -51,7 +50,7 @@ export default function LoginScreen() {
             }
         };
         fetchStoredCredentials();
-    }, []);
+    }, [router]);
 
     //Menu déroulant pour choisir le campus
     const [campusMenuVisible, setCampusMenuVisible] = useState(false);
@@ -156,7 +155,7 @@ export default function LoginScreen() {
                     <MaterialIcons name="login" style={styles.headerIcon} />
                     <Text style={styles.headerTitle}>Connexion</Text>
                     <Text style={styles.headerLabel}>
-                        Utilisez les identifiants de l'ENT
+                        Utilisez les identifiants de l&apos;ENT
                     </Text>
                 </View>
                 {/* Champs */}
@@ -201,7 +200,7 @@ export default function LoginScreen() {
                         onPress={() => setHelpVisible(true)}
                         style={styles.actionHelp}
                     >
-                        <Text>J'ai besoin d'aide</Text>
+                        <Text>J&apos;ai besoin d&apos;aide</Text>
                     </Pressable>
                 </View>
 
@@ -217,13 +216,13 @@ export default function LoginScreen() {
                     <Text style={helpStyles.paragraph}>
                         Utilisez votre{" "}
                         <Text style={helpStyles.important}>
-                            identifiant d'ENT
+                            identifiant d&apos;ENT
                         </Text>{" "}
-                        qui vous permet l'accès à <Bold>WebAurion</Bold> et{" "}
+                        qui vous permet l&apos;accès à <Bold>WebAurion</Bold> et{" "}
                         <Bold>Moodle</Bold>.
                     </Text>
                     <Text style={helpStyles.paragraph}>
-                        L'identifiant est de la forme{" "}
+                        L&apos;identifiant est de la forme{" "}
                         <Text style={helpStyles.important}>p_nom</Text>. La
                         première lettre de votre <Bold>prénom</Bold> suivie de
                         votre <Bold>nom de famille</Bold>.
@@ -232,8 +231,8 @@ export default function LoginScreen() {
                         Encore des problèmes ?
                     </Text>
                     <Text style={helpStyles.paragraph}>
-                        Vous n'arrivez toujours pas à vous connecter ? Essayer
-                        de <Bold>changer votre mot de passe</Bold>.
+                        Vous n&apos;arrivez toujours pas à vous connecter ?
+                        Essayer de <Bold>changer votre mot de passe</Bold>.
                     </Text>
                     <Link
                         href={

@@ -14,10 +14,8 @@ import {
 } from "@/utils/notes";
 import { Note, NotesList } from "@/webAurion/utils/types";
 import { MaterialIcons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import {
-    ScrollView,
     StyleSheet,
     TouchableOpacity,
     View,
@@ -32,7 +30,6 @@ import { useSyncStore } from "@/stores/syncStore";
 import { syncData } from "@/services/syncService";
 
 export default function NotesScreen() {
-    const router = useRouter();
     const colors = useColors();
     const styles = useMemo(() => createStyles(colors), [colors]);
     const infoStyles = useMemo(() => createInfoStyles(colors), [colors]);
@@ -116,7 +113,7 @@ export default function NotesScreen() {
                 {selectedNotes.length === 0 && (
                     <View style={styles.noNoteContainer}>
                         <Text style={styles.noNoteText}>
-                            Il n'y a pas encore de notes pour ce semestre
+                            Il n&apos;y a pas encore de notes pour ce semestre
                         </Text>
                     </View>
                 )}
@@ -146,7 +143,7 @@ export default function NotesScreen() {
                         vraies moyennes !
                     </Text>
                     <Text style={infoStyles.paragraph}>
-                        L'application n'a <Bold>pas accès</Bold> aux{" "}
+                        L&apos;application n&apos;a <Bold>pas accès</Bold> aux{" "}
                         <Bold>coefficients</Bold> de chaque note. Les
                         <Text style={infoStyles.important}> moyennes</Text> des
                         matières sont donc{" "}

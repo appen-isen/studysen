@@ -176,8 +176,8 @@ ${usernameValue}
             <View style={styles.responsiveContainer}>
                 <Bold style={styles.sectionTitle}>Formulaire de contact</Bold>
                 <Text style={styles.paragraph}>
-                    J'ai un problème, une suggestion ou une question concernant
-                    l'application
+                    J&apos;ai un problème, une suggestion ou une question
+                    concernant l&apos;application
                     <Bold> Studysen.</Bold>
                 </Text>
             </View>
@@ -215,7 +215,7 @@ ${usernameValue}
                         numberOfLines={5}
                         multiline
                     />
-                    <Text style={styles.subtitle}>CAPTURE D'ÉCRAN</Text>
+                    <Text style={styles.subtitle}>CAPTURE D&apos;ÉCRAN</Text>
                     <AnimatedPressable
                         onPress={pickImage}
                         style={styles.infoButton}
@@ -243,10 +243,10 @@ ${usernameValue}
                 {!settings.username && (
                     <>
                         <Text style={styles.paragraph}>
-                            <Bold>Important :</Bold> Votre nom et prénom n'a pas
-                            pu être récupéré depuis les paramètres. Veuillez le
-                            renseigner ci-dessous pour nous aider à vous
-                            contacter si besoin.
+                            <Bold>Important :</Bold> Votre nom et prénom
+                            n&apos;a pas pu être récupéré depuis les paramètres.
+                            Veuillez le renseigner ci-dessous pour nous aider à
+                            vous contacter si besoin.
                         </Text>
                         <Input
                             textInputStyle={[styles.input, styles.nameInput]}
@@ -261,7 +261,7 @@ ${usernameValue}
 
                 <Text style={styles.paragraph}>
                     Pour <Bold>mieux identifier</Bold> le problème, lors de
-                    l'envoi du formulaire, Studysen
+                    l&apos;envoi du formulaire, Studysen
                     <Bold> peut</Bold> collecter des
                     <Bold> données supplémentaires.</Bold>
                 </Text>
