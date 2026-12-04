@@ -21,11 +21,10 @@ import EventModal from "@/components/modals/EventModal";
 import { findEvent } from "@/utils/planning";
 import { usePlanningStore } from "@/stores/webaurionStore";
 import { useSyncStore } from "@/stores/syncStore";
-import { syncData } from "@/services/syncService";
+import { syncData , updatePlanning } from "@/services/syncService";
 import { SyncBadge } from "@/components/Sync";
 import { Page, PageHeader } from "@/components/Page";
 import { getResponsiveMaxWidth } from "@/utils/responsive";
-import { updatePlanning } from "@/services/syncService";
 
 export default function PlanningScreen() {
     const { planning } = usePlanningStore();
