@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { Text } from "@/components/Texts";
 import { ColorPalette } from "@/constants/Colors";
 import useColors from "@/hooks/useColors";
+import { textStyle } from "@/constants/tokens";
 
 export default function NotFoundScreen() {
     const colors = useColors();
@@ -33,15 +34,15 @@ const createStyles = (colors: ColorPalette) =>
             padding: 20
         },
         title: {
-            fontSize: 20,
-            fontWeight: "bold"
+            ...textStyle("title")
         },
         link: {
-            marginTop: 15,
-            paddingVertical: 15
+            marginTop: 16,
+            paddingVertical: 14
         },
         linkText: {
-            fontSize: 14,
-            color: colors.primary
+            ...textStyle("label"),
+            color: colors.foreground,
+            textDecorationLine: "underline"
         }
     });

@@ -1,37 +1,73 @@
 import {
+    ActivityIndicator,
     KeyboardAvoidingView,
-    Pressable,
-    StyleSheet,
+    ScrollView,
+    TextInput,
+    useWindowDimensions,
     View
 } from "react-native";
-import { AnimatedPressable, Button } from "@/components/Buttons";
-import { Input, Checkbox } from "@/components/Inputs";
-import { Bold, Text } from "@/components/Texts";
-import { ColorPalette } from "@/constants/Colors";
-import useColors from "@/hooks/useColors";
-import { useEffect, useMemo, useState } from "react";
+import Animated, {
+    Easing,
+    useAnimatedStyle,
+    useReducedMotion,
+    useSharedValue,
+    withTiming
+} from "react-native-reanimated";
+import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { Link, useRouter } from "expo-router";
-import MaterialIcons from "@expo/vector-icons/MaterialIcons";
-import { Dropdown, ErrorModal } from "@/components/Modals";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { CircleAlert, Eye, EyeOff, Lock, User } from "lucide-react-native";
 
+import { Button } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icon";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Text } from "@/components/ui/text";
+import { useTheme } from "@/providers/ThemeProvider";
+import { BrandLogo } from "@/components/BrandLogo";
+
+import useLaunchStore from "@/stores/launchStore";
 import useSessionStore from "@/stores/sessionStore";
 import { Session } from "@/webAurion/api/Session";
 import { getSecureStoreItem, setSecureStoreItem } from "@/stores/secureStore";
-import useSettingsStore, { CAMPUS } from "@/stores/settingsStore";
-import { Sheet } from "@/components/Sheet";
-import { SafeAreaView } from "react-native-safe-area-context";
+import useSettingsStore from "@/stores/settingsStore";
 import { unregisterDeviceForNotifications } from "@/utils/notificationConfig";
 import { getResponsiveMaxWidth } from "@/utils/responsive";
 import { startAutoSync } from "@/services/syncService";
 
+const PASSWORD_RESET_URL =
+    "https://web.isen-ouest.fr/password/index.php?action=sendtoken";
+
+// Les identifiants sont toujours mémorisés pour la connexion automatique
+// (la case « Se souvenir de moi » n'apparaît plus sur la maquette)
+const REMEMBER_CREDENTIALS = true;
+
+// Montée de la page : même accélération/décélération que la relève du splash
+const SLIDE_EASE = Easing.bezier(0.65, 0, 0.35, 1);
+const SLIDE_MS = 500;
+
 export default function LoginScreen() {
     const router = useRouter();
     const { setSession } = useSessionStore();
+    const { setSettings } = useSettingsStore();
+    const { colors } = useTheme();
 
-    const { settings, setSettings } = useSettingsStore();
-    const colors = useColors();
-    const styles = useMemo(() => createStyles(colors), [colors]);
-    const helpStyles = useMemo(() => createHelpStyles(colors), [colors]);
+    // Entrée : la page monte depuis le bas une fois la relève du splash
+    // terminée (LaunchScreen signale launchStore). Partie sous l'écran au
+    // premier rendu : aucune image du formulaire ne peut apparaître avant.
+    const launchDone = useLaunchStore((state) => state.done);
+    const reduceMotion = useReducedMotion();
+    const { height } = useWindowDimensions();
+    const slide = useSharedValue(reduceMotion ? 0 : height);
+
+    useEffect(() => {
+        if (!launchDone || reduceMotion) return;
+        slide.set(withTiming(0, { duration: SLIDE_MS, easing: SLIDE_EASE }));
+    }, [launchDone, reduceMotion, slide]);
+
+    const slideStyle = useAnimatedStyle(() => ({
+        transform: [{ translateY: slide.value }]
+    }));
 
     //Connexion automatique
     useEffect(() => {
@@ -52,30 +88,25 @@ export default function LoginScreen() {
         fetchStoredCredentials();
     }, [router]);
 
-    //Menu déroulant pour choisir le campus
-    const [campusMenuVisible, setCampusMenuVisible] = useState(false);
-
-    //Checkbox pour se souvenir de l'utilisateur
-    const [rememberMe, setRememberMe] = useState(true);
     const [authenticating, setAuthenticating] = useState(false);
 
     //Utilisateur et mot de passe
     const [username, setUsername] = useState("");
     const [password, setPassword] = useState("");
+    const [passwordVisible, setPasswordVisible] = useState(false);
+    const usernameRef = useRef<ComponentRef<typeof TextInput>>(null);
+    const passwordRef = useRef<ComponentRef<typeof TextInput>>(null);
 
-    //Message d'erreur
-    const [errorVisible, setErrorVisible] = useState(false);
+    //Message d'erreur, affiché sous le formulaire
     const [errorMessage, setErrorMessage] = useState("");
-
-    const [helpVisible, setHelpVisible] = useState(false);
 
     //Gestion de la connexion
     const handleLogin = async () => {
         if (username === "" || password === "") {
             setErrorMessage("Veuillez remplir tous les champs");
-            setErrorVisible(true);
             return;
         }
+        setErrorMessage("");
         setAuthenticating(true);
 
         // Requête de connexion
@@ -87,20 +118,20 @@ export default function LoginScreen() {
                 if (res) {
                     setSession(session);
                     //On sauvegarde la session lorsque l'utilisateur relance l'app
-                    if (rememberMe) {
+                    if (REMEMBER_CREDENTIALS) {
                         await setSecureStoreItem("username", username);
                         await setSecureStoreItem("password", password);
                     }
                     //On sauvegarde le nom d'utilisateur dans les paramètres
                     setSettings("username", session.getUsername());
-                    //On lance la synchronisation en arrière plan
-                    startAutoSync();
+                    //On lance la synchronisation en arrière plan, avec la session
+                    //qui vient d'être ouverte (pas de seconde connexion)
+                    startAutoSync({ sessionReady: true });
                     router.replace("/(tabs)");
                 } else {
                     setErrorMessage(
                         "Nom d'utilisateur ou mot de passe incorrect"
                     );
-                    setErrorVisible(true);
                 }
                 setAuthenticating(false);
             })
@@ -110,276 +141,205 @@ export default function LoginScreen() {
                 setErrorMessage(
                     "Une erreur est survenue lors de la connexion: " + e.message
                 );
-                setErrorVisible(true);
             });
     };
 
     return (
-        <SafeAreaView style={styles.container}>
-            <KeyboardAvoidingView
-                behavior={"padding"}
-                style={styles.containerView}
-            >
-                {/* Bouton pour choisir le campus */}
-                <AnimatedPressable
-                    style={styles.campusSelect}
-                    onPress={() => setCampusMenuVisible(true)}
-                >
-                    <Text style={styles.campusSelectText}>
-                        Campus de {settings.campus}
-                    </Text>
-                    <MaterialIcons
-                        name="keyboard-arrow-down"
-                        size={24}
-                        color={colors.black}
-                    />
-                </AnimatedPressable>
-                <Dropdown
-                    visible={campusMenuVisible}
-                    setVisible={setCampusMenuVisible}
-                    title="Campus"
-                    icon="location-city"
-                    options={[...CAMPUS]}
-                    selectedItem={settings.campus}
-                    setSelectedItem={(newCampus) =>
-                        setSettings(
-                            "campus",
-                            newCampus as (typeof CAMPUS)[number]
-                        )
-                    }
-                    modalBoxStyle={styles.dropdownBoxStyle}
-                ></Dropdown>
-
-                {/* Haut de la page */}
-                <View style={styles.headerBox}>
-                    <MaterialIcons name="login" style={styles.headerIcon} />
-                    <Text style={styles.headerTitle}>Connexion</Text>
-                    <Text style={styles.headerLabel}>
-                        Utilisez les identifiants de l&apos;ENT
-                    </Text>
-                </View>
-                {/* Champs */}
-                <View style={styles.fieldsBox}>
-                    <Input
-                        placeholder="Nom d'utilisateur (p_nom)"
-                        icon="account-circle"
-                        onChangeText={(text) => setUsername(text)}
-                        value={username}
-                        autoComplete="username"
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                        numberOfLines={1}
-                    />
-                    <Input
-                        placeholder="Mot de passe"
-                        icon="key"
-                        onChangeText={(text) => setPassword(text)}
-                        value={password}
-                        autoComplete="password"
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                        numberOfLines={1}
-                        password
-                    />
-                    <Checkbox
-                        status={rememberMe ? "checked" : "unchecked"}
-                        onPress={() => setRememberMe(!rememberMe)}
-                        color={colors.primary}
-                        text="Se souvenir de moi"
-                    />
-                </View>
-                {/* Boutons du bas */}
-                <View style={styles.actionBox}>
-                    <Button
-                        title="Se connecter"
-                        onPress={handleLogin}
-                        style={styles.actionLogin}
-                        isLoading={authenticating}
-                    ></Button>
-                    <Pressable
-                        onPress={() => setHelpVisible(true)}
-                        style={styles.actionHelp}
+        <Animated.View
+            style={[
+                { flex: 1, backgroundColor: colors.background },
+                slideStyle
+            ]}
+        >
+            <SafeAreaView className="flex-1" edges={["top", "bottom"]}>
+                <KeyboardAvoidingView behavior="padding" className="flex-1">
+                    <ScrollView
+                        contentContainerClassName="grow"
+                        keyboardShouldPersistTaps="handled"
                     >
-                        <Text>J&apos;ai besoin d&apos;aide</Text>
-                    </Pressable>
-                </View>
+                        <View
+                            className="w-full grow self-center px-6 pb-6 pt-16"
+                            style={{ maxWidth: getResponsiveMaxWidth() }}
+                        >
+                            {/* Marque */}
+                            <View className="items-center gap-1">
+                                <BrandLogo variant="wordmark" height={48} />
+                                <Text variant="body" tone="muted">
+                                    Le réseau social des étudiants
+                                </Text>
+                            </View>
 
-                {/* Modal d'aide */}
-                <Sheet
-                    visible={helpVisible}
-                    setVisible={setHelpVisible}
-                    sheetStyle={helpStyles.container}
-                >
-                    <Text style={helpStyles.subtitle}>
-                        Comment se connecter ?
-                    </Text>
-                    <Text style={helpStyles.paragraph}>
-                        Utilisez votre{" "}
-                        <Text style={helpStyles.important}>
-                            identifiant d&apos;ENT
-                        </Text>{" "}
-                        qui vous permet l&apos;accès à <Bold>WebAurion</Bold> et{" "}
-                        <Bold>Moodle</Bold>.
-                    </Text>
-                    <Text style={helpStyles.paragraph}>
-                        L&apos;identifiant est de la forme{" "}
-                        <Text style={helpStyles.important}>p_nom</Text>. La
-                        première lettre de votre <Bold>prénom</Bold> suivie de
-                        votre <Bold>nom de famille</Bold>.
-                    </Text>
-                    <Text style={helpStyles.subtitle}>
-                        Encore des problèmes ?
-                    </Text>
-                    <Text style={helpStyles.paragraph}>
-                        Vous n&apos;arrivez toujours pas à vous connecter ?
-                        Essayer de <Bold>changer votre mot de passe</Bold>.
-                    </Text>
-                    <Link
-                        href={
-                            "https://web.isen-ouest.fr/password/index.php?action=sendtoken"
-                        }
-                    >
-                        <View style={helpStyles.link}>
-                            <MaterialIcons
-                                name="open-in-new"
-                                size={20}
-                                color={colors.black}
-                            />
-                            <Text>Mot de passe oublié</Text>
+                            {/* Titre du formulaire, centré sous le logo */}
+                            <View className="mt-14 items-center gap-1">
+                                <Text variant="heading">Se connecter</Text>
+                                <Text variant="body" tone="muted">
+                                    Accédez à votre compte étudiant
+                                </Text>
+                            </View>
+
+                            {/* Champs */}
+                            <View className="mt-8 gap-5">
+                                <View className="gap-2">
+                                    <Label
+                                        nativeID="username-label"
+                                        onPress={() =>
+                                            usernameRef.current?.focus()
+                                        }
+                                    >
+                                        Identifiant étudiant
+                                    </Label>
+                                    <Input
+                                        ref={usernameRef}
+                                        size="lg"
+                                        leading={
+                                            <Icon
+                                                as={User}
+                                                className="size-5 text-muted-foreground"
+                                            />
+                                        }
+                                        aria-labelledby="username-label"
+                                        accessibilityLabel="Identifiant étudiant"
+                                        placeholder="Ex. : p_nom"
+                                        onChangeText={(text) =>
+                                            setUsername(text)
+                                        }
+                                        value={username}
+                                        autoComplete="username"
+                                        textContentType="username"
+                                        autoCapitalize="none"
+                                        autoCorrect={false}
+                                        spellCheck={false}
+                                        returnKeyType="next"
+                                        onSubmitEditing={() =>
+                                            passwordRef.current?.focus()
+                                        }
+                                        submitBehavior="submit"
+                                    />
+                                </View>
+
+                                <View className="gap-2">
+                                    <Label
+                                        nativeID="password-label"
+                                        onPress={() =>
+                                            passwordRef.current?.focus()
+                                        }
+                                    >
+                                        Mot de passe
+                                    </Label>
+                                    <Input
+                                        ref={passwordRef}
+                                        size="lg"
+                                        leading={
+                                            <Icon
+                                                as={Lock}
+                                                className="size-5 text-muted-foreground"
+                                            />
+                                        }
+                                        trailing={
+                                            <Button
+                                                variant="ghost"
+                                                size="icon"
+                                                onPress={() =>
+                                                    setPasswordVisible(
+                                                        !passwordVisible
+                                                    )
+                                                }
+                                                hitSlop={4}
+                                                accessibilityLabel={
+                                                    passwordVisible
+                                                        ? "Masquer le mot de passe"
+                                                        : "Afficher le mot de passe"
+                                                }
+                                            >
+                                                <Icon
+                                                    as={
+                                                        passwordVisible
+                                                            ? EyeOff
+                                                            : Eye
+                                                    }
+                                                    className="size-5 text-foreground"
+                                                />
+                                            </Button>
+                                        }
+                                        aria-labelledby="password-label"
+                                        accessibilityLabel="Mot de passe"
+                                        placeholder="Votre mot de passe"
+                                        onChangeText={(text) =>
+                                            setPassword(text)
+                                        }
+                                        value={password}
+                                        secureTextEntry={!passwordVisible}
+                                        autoComplete="current-password"
+                                        textContentType="password"
+                                        autoCapitalize="none"
+                                        autoCorrect={false}
+                                        spellCheck={false}
+                                        returnKeyType="go"
+                                        onSubmitEditing={handleLogin}
+                                    />
+                                </View>
+
+                                {/* Réinitialisation sur le site de l'ISEN */}
+                                <Link href={PASSWORD_RESET_URL} asChild>
+                                    <Button
+                                        variant="link"
+                                        className="self-end"
+                                        accessibilityLabel="Mot de passe oublié, réinitialiser sur le site de l'ISEN"
+                                    >
+                                        <Text>Mot de passe oublié ?</Text>
+                                    </Button>
+                                </Link>
+                            </View>
+
+                            {/* Erreur de connexion, annoncée aux lecteurs d'écran */}
+                            {errorMessage !== "" && (
+                                <View
+                                    className="mt-2 flex-row items-start gap-2"
+                                    role="alert"
+                                    accessibilityLiveRegion="polite"
+                                >
+                                    <Icon
+                                        as={CircleAlert}
+                                        className="mt-0.5 size-4 text-destructive"
+                                    />
+                                    <Text
+                                        variant="bodySmall"
+                                        tone="destructive"
+                                        className="flex-1"
+                                    >
+                                        {errorMessage}
+                                    </Text>
+                                </View>
+                            )}
+
+                            <Button
+                                size="lg"
+                                className="mt-6"
+                                onPress={handleLogin}
+                                disabled={authenticating}
+                                accessibilityState={{ busy: authenticating }}
+                            >
+                                {authenticating && (
+                                    <ActivityIndicator
+                                        color={colors.primaryForeground}
+                                    />
+                                )}
+                                <Text>Se connecter</Text>
+                            </Button>
+
+                            {/* Pied de page */}
+                            <View className="mt-auto items-center pt-12">
+                                <Text variant="bodySmall" tone="muted">
+                                    Powered by{" "}
+                                    <Text variant="label" tone="default">
+                                        Appen
+                                    </Text>
+                                </Text>
+                            </View>
                         </View>
-                    </Link>
-                </Sheet>
-
-                {/* Modal d'erreur */}
-                <ErrorModal
-                    visible={errorVisible}
-                    message={errorMessage}
-                    setVisible={(visible) => setErrorVisible(visible)}
-                />
-            </KeyboardAvoidingView>
-        </SafeAreaView>
+                    </ScrollView>
+                </KeyboardAvoidingView>
+            </SafeAreaView>
+        </Animated.View>
     );
 }
-
-const createStyles = (colors: ColorPalette) =>
-    StyleSheet.create({
-        //
-        // Containers
-        //
-        container: {
-            flex: 1,
-            justifyContent: "space-around",
-            backgroundColor: colors.background
-        },
-        containerView: {
-            width: "100%",
-            flex: 1,
-            justifyContent: "space-between",
-            alignItems: "center",
-            maxWidth: getResponsiveMaxWidth(),
-            marginHorizontal: "auto",
-            padding: 20
-        },
-        //
-        // Campus selection
-        //
-        campusSelect: {
-            flexDirection: "row",
-            justifyContent: "center",
-            alignItems: "center",
-            paddingHorizontal: 15,
-            paddingVertical: 8,
-            backgroundColor: colors.card,
-            borderWidth: 1,
-            borderColor: colors.border,
-            borderRadius: 999,
-            gap: 5
-        },
-        campusSelectText: {
-            color: colors.black,
-            fontSize: 14,
-            fontWeight: 600
-        },
-        dropdownBoxStyle: {
-            width: 250,
-            display: "flex",
-            justifyContent: "flex-start",
-            alignItems: "flex-start"
-        },
-        //
-        // Header section
-        //
-        headerBox: {
-            width: "100%"
-        },
-        headerTitle: {
-            fontSize: 40
-        },
-        headerIcon: {
-            fontSize: 52,
-            color: colors.primary
-        },
-        headerLabel: {
-            color: colors.darkGray,
-            marginLeft: 3
-        },
-        //
-        // Fields section
-        //
-        fieldsBox: {
-            alignItems: "flex-start",
-            width: "100%",
-            gap: 25
-        },
-        //
-        // Actions section
-        //
-        actionBox: {
-            alignItems: "center",
-            justifyContent: "center",
-            width: "100%"
-        },
-        actionLogin: {
-            width: "100%"
-        },
-        actionHelp: {
-            alignItems: "center",
-            gap: 10,
-            color: colors.darkGray,
-            fontWeight: 600,
-            padding: 20
-        }
-    });
-
-const createHelpStyles = (colors: ColorPalette) =>
-    StyleSheet.create({
-        //
-        // Help styles
-        //
-        container: {
-            alignItems: "flex-start",
-            padding: 20,
-            gap: 20
-        },
-        subtitle: {
-            fontSize: 18,
-            fontWeight: "bold",
-            color: colors.black
-        },
-        paragraph: {
-            color: colors.darkGray
-        },
-        important: {
-            color: colors.primary,
-            fontWeight: "bold"
-        },
-        link: {
-            flexDirection: "row",
-            gap: 5,
-            alignItems: "center",
-            backgroundColor: colors.light,
-            paddingBlock: 5,
-            paddingInline: 10,
-            borderRadius: 5
-        }
-    });

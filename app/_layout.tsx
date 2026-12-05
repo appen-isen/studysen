@@ -5,16 +5,17 @@ import { initializeSyncStores } from "@/stores/syncStore";
 import { initializeTelemetryStores } from "@/stores/telemetryStore";
 import { initializeWebaurionStores } from "@/stores/webaurionStore";
 import { initializePostsStore } from "@/stores/clubsStore";
-import FontAwesome from "@expo/vector-icons/FontAwesome";
-import { useFonts } from "expo-font";
+import { prepareStartup, startDeferredSync } from "@/services/startup";
+import { initializeProfileStore } from "@/stores/profileStore";
+import { initializeAbsencesStore } from "@/stores/absencesStore";
+import { initializeNotificationsInbox } from "@/stores/notificationsInboxStore";
+import { useAppFonts } from "@/hooks/useAppFonts";
 import { Stack } from "expo-router";
-import { ThemeProvider } from "expo-router/react-navigation";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect, useState } from "react";
-import { StatusBar } from "expo-status-bar";
-import useColors, { useColorScheme_ } from "@/hooks/useColors";
-import { NAV_THEME } from "@/lib/theme";
-import * as SystemUI from "expo-system-ui";
+import { ThemeProvider } from "@/providers/ThemeProvider";
+import { LaunchScreen } from "@/components/LaunchScreen";
+import { useNotificationRouting } from "@/hooks/useNotificationRouting";
 import "react-native-reanimated";
 
 //Layout par défaut de l'application
@@ -24,56 +25,61 @@ export { ErrorBoundary } from "expo-router";
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
-    const [loaded, error] = useFonts({
-        ...FontAwesome.font
-    });
+    // Polices embarquées ; en cas d'échec ou de délai dépassé, repli sur la police système
+    const fontsReady = useAppFonts();
 
     //Etat de chargement des stores
     const [storeLoaded, setStoreLoaded] = useState(false);
 
-    // Expo Router uses Error Boundaries to catch errors in the navigation tree.
     useEffect(() => {
-        if (error) throw error;
-    }, [error]);
-
-    useEffect(() => {
-        if (loaded) {
-            SplashScreen.hideAsync();
-        }
-    }, [loaded]);
-
-    useEffect(() => {
+        const startedAt = Date.now();
         const initStores = async () => {
-            await initializeWebaurionStores();
-            await initializeSyncStores();
-            await initializeSettingsStore();
-            await initializeTelemetryStores();
-            await initializePostsStore();
+            // Lectures indépendantes du stockage : en parallèle
+            await Promise.all([
+                initializeWebaurionStores(),
+                initializeSyncStores(),
+                initializeSettingsStore(),
+                initializeTelemetryStores(),
+                initializePostsStore(),
+                initializeProfileStore(),
+                initializeAbsencesStore(),
+                initializeNotificationsInbox(),
+                // Premier écran (accueil ou connexion), décidé avant d'afficher quoi que ce soit
+                prepareStartup()
+            ]);
+            if (__DEV__) {
+                console.log(
+                    `[startup] stores ready in ${Date.now() - startedAt} ms`
+                );
+            }
         };
         //On initialise les stores
-        initStores().then(() => setStoreLoaded(true));
+        // Une erreur d'initialisation ne doit jamais bloquer l'app sur le splash
+        initStores()
+            .catch((error) =>
+                console.warn("Store initialization failed", error)
+            )
+            .finally(() => setStoreLoaded(true));
     }, []);
 
-    if (!loaded || !storeLoaded) {
+    if (!fontsReady || !storeLoaded) {
         return null;
     }
 
-    return <RootLayoutNav />;
+    return (
+        <ThemeProvider>
+            <RootLayoutNav />
+        </ThemeProvider>
+    );
 }
 
 //Il s'agit de la navigation principale de l'application
 function RootLayoutNav() {
-    const colorScheme = useColorScheme_();
-    const colors = useColors();
-
-    useEffect(() => {
-        SystemUI.setBackgroundColorAsync(colors.background);
-    }, [colors.background]);
+    // Toucher une notification (ex. nouvelle absence) ouvre la page liée
+    useNotificationRouting();
 
     return (
-        <ThemeProvider value={NAV_THEME[colorScheme]}>
-            {/* Texte sombre en thème clair, texte clair en thème sombre, fond transparent */}
-            <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
+        <>
             <Stack
                 screenOptions={{
                     headerShown: false
@@ -91,8 +97,18 @@ function RootLayoutNav() {
                         animation: "slide_from_right"
                     }}
                 />
+                {/* Fiches floutées dimensionnées à leur contenu */}
+                <Stack.Screen
+                    name="(modals)/credits"
+                    options={{
+                        presentation: "transparentModal",
+                        animation: "none"
+                    }}
+                />
             </Stack>
             <PortalHost />
-        </ThemeProvider>
+            {/* Relève animée du splash natif (masque lui-même le splash natif) */}
+            <LaunchScreen onFinish={startDeferredSync} />
+        </>
     );
 }

@@ -1,14 +1,20 @@
 import { Platform } from "react-native";
 
-// Bottom Sheet 5.2.14 passes web dependency arrays to native Reanimated hooks.
-// Remove this filter once https://github.com/gorhom/react-native-bottom-sheet/issues/2785 is fixed.
+// Avertissements de dépendances, masqués en développement (comparaison exacte du message).
 if (__DEV__ && (Platform.OS === "android" || Platform.OS === "ios")) {
-    const dependencyWarning =
-        "[Reanimated] Dependencies should only be used on the web and are always ignored on native. Check DevTools to see the offending code.";
+    const ignoredWarnings = new Set([
+        // Bottom Sheet 5.2.14 passes web dependency arrays to native Reanimated hooks.
+        // Remove once https://github.com/gorhom/react-native-bottom-sheet/issues/2785 is fixed.
+        "[Reanimated] Dependencies should only be used on the web and are always ignored on native. Check DevTools to see the offending code.",
+        // NativeWind (react-native-css-interop 0.2.7) reads ImageBackground at startup to
+        // register it, which triggers React Native's deprecation getter. The app never uses it.
+        // Remove when NativeWind stops touching ImageBackground.
+        "ImageBackground is deprecated and will be removed in a future release. Use a View with an absolutely positioned Image instead. See https://reactnative.dev/docs/imagebackground"
+    ]);
     const warn = console.warn.bind(console);
 
     console.warn = (...args) => {
-        if (args.length === 1 && args[0] === dependencyWarning) {
+        if (args.length === 1 && ignoredWarnings.has(args[0])) {
             return;
         }
         warn(...args);
