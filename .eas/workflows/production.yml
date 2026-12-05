@@ -1,0 +1,98 @@
+# Builds de production et soumission aux stores
+#
+# Déclenché par EAS (dépôt GitHub lié au projet Expo) quand Release Please crée
+# un tag de release X.Y.Z sur appen-isen/studysen. Aucun GitHub Action en jeu.
+# Lancement manuel : eas workflow:run .eas/workflows/production.yml -F platform=all
+#
+# Profils utilisés dans eas.json : build "production" (autoIncrement) et
+# submit "production" (App Store Connect / Google Play, piste production en draft)
+
+name: Production build & submit
+
+on:
+    push:
+        tags:
+            - "*.*.*"
+    workflow_dispatch:
+        inputs:
+            platform:
+                type: choice
+                description: Plateforme(s) à builder et soumettre
+                required: false
+                default: all
+                options:
+                    - all
+                    - ios
+                    - android
+            message:
+                type: string
+                description: Message attaché aux builds (ex. Release 1.4.0)
+                required: false
+                default: Production build
+
+defaults:
+    tools:
+        node: "24"
+
+jobs:
+    # Mêmes contrôles que la CI GitHub, sur le commit du tag, avec la suite Jest
+    # complète : rien n'est buildé ni soumis si une étape échoue
+    verify:
+        name: Vérifications
+        steps:
+            - uses: eas/checkout
+            - uses: eas/install_node_modules
+            - name: Lint
+              run: npm run lint
+            - name: TypeScript
+              run: |
+                  npx --no-install expo customize tsconfig.json
+                  npx --no-install tsc --noEmit
+            - name: Tests
+              run: npm run test:ci
+            - name: Version du tag = version de l'app
+              run: |
+                  if [ "${{ github.ref_type }}" = "tag" ]; then
+                    TAG="${{ github.ref_name }}"
+                    APP_VERSION=$(node -p "require('./app.json').expo.version")
+                    if [ "$APP_VERSION" != "$TAG" ]; then
+                      echo "app.json (expo.version = $APP_VERSION) ne correspond pas au tag $TAG"
+                      exit 1
+                    fi
+                  fi
+
+    build_android:
+        name: Build Android
+        needs: [verify]
+        if: ${{ inputs.platform != 'ios' }}
+        type: build
+        params:
+            platform: android
+            profile: production
+            message: ${{ inputs.message || github.ref_name }}
+
+    build_ios:
+        name: Build iOS
+        needs: [verify]
+        if: ${{ inputs.platform != 'android' }}
+        type: build
+        params:
+            platform: ios
+            profile: production
+            message: ${{ inputs.message || github.ref_name }}
+
+    submit_android:
+        name: Submit Google Play
+        needs: [build_android]
+        type: submit
+        params:
+            build_id: ${{ needs.build_android.outputs.build_id }}
+            profile: production
+
+    submit_ios:
+        name: Submit App Store Connect
+        needs: [build_ios]
+        type: submit
+        params:
+            build_id: ${{ needs.build_ios.outputs.build_id }}
+            profile: production

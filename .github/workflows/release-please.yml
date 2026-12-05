@@ -51,8 +51,6 @@ jobs:
           {
             echo "### Release $VERSION publiée (tag \`$TAG\`)"
             echo ""
-            echo "Prochaine étape, manuelle : nouveaux builds natifs depuis ce tag"
-            echo '```'
-            echo "git checkout $TAG && eas build --platform all --profile production"
-            echo '```'
+            echo "Builds natifs et soumission aux stores : workflow EAS \`production.yml\`, déclenché par le tag"
+            echo "https://expo.dev/accounts/appen/projects/studysen/workflows"
           } >> "$GITHUB_STEP_SUMMARY"
