@@ -1,4 +1,5 @@
 import { load } from "cheerio";
+import { getCloserMonday } from "@/utils/date";
 import { PlanningEvent } from "./types";
 
 // Conversion du calendrier au format JSON
@@ -113,12 +114,46 @@ export function findEventInSchedule(
     );
 }
 
-// On récupère la description d'un cours depuis la réponse XML du détail d'un événement
-// Tous les cours n'ont pas de description: on retourne alors une chaîne vide
-export function getEventDescriptionFromResponse(response: string): string {
+// Détail d'un cours récupéré depuis la fenêtre Aurion (modaleDetail)
+export type EventDetails = {
+    description: string;
+    // "Discipline" du panneau (ex: "Computer science")
+    discipline: string;
+    // "Type of instruction" / "Type d'enseignement" (ex: "COURSE", "TD")
+    kind: string;
+    // "Constitutes a test" / "Constitue une épreuve" = évaluation
+    isTest: boolean;
+};
+
+export const EMPTY_EVENT_DETAILS: EventDetails = {
+    description: "",
+    discipline: "",
+    kind: "",
+    isTest: false
+};
+
+// Libellés du panneau de détail, la locale d'Aurion variant selon les comptes
+const TYPE_INSTRUCTION_LABELS = [
+    "type of instruction",
+    "type d'enseignement",
+    "type de cours",
+    "nature de l'enseignement",
+    "nature"
+];
+const TEST_LABELS = [
+    "constitutes a test",
+    "constitue une épreuve",
+    "est une épreuve",
+    "épreuve",
+    "epreuve"
+];
+
+// On récupère le détail d'un cours depuis la réponse XML de la fenêtre d'un événement
+// (description, discipline, type d'enseignement, indicateur d'épreuve)
+export function getEventDetailsFromResponse(response: string): EventDetails {
     // Réponse vide ou invalide (ex: hors ligne)
     if (typeof response !== "string" || !response.trim()) {
-        return "";
+        return EMPTY_EVENT_DETAILS;
     }
 
     const parser = load(response, {
@@ -134,11 +169,11 @@ export function getEventDescriptionFromResponse(response: string): string {
 
     const modalHtml = modal.text().trim();
     if (!modalHtml) {
-        return "";
+        return EMPTY_EVENT_DETAILS;
     }
 
     const detailParser = load(modalHtml);
-    let description = "";
+    const details = { ...EMPTY_EVENT_DETAILS };
 
     // Le détail est une suite de lignes "libellé / valeur" (div ou tableau selon les blocs)
     detailParser(".ui-grid-row, tr").each((_, row) => {
@@ -146,16 +181,28 @@ export function getEventDescriptionFromResponse(response: string): string {
         if (cells.length < 2) {
             return;
         }
-        const label = cells.eq(0).text().replace(/\s+/g, " ").trim();
-        if (!label.toLowerCase().startsWith("description")) {
-            return;
+        const label = cells
+            .eq(0)
+            .text()
+            .replace(/\s+/g, " ")
+            .trim()
+            .toLowerCase();
+        const value = cells.eq(1).text().replace(/\s+/g, " ").trim();
+
+        if (label.startsWith("description")) {
+            details.description = value;
+        } else if (label.startsWith("discipline")) {
+            details.discipline = value;
+        } else if (
+            TYPE_INSTRUCTION_LABELS.some((term) => label.startsWith(term))
+        ) {
+            details.kind = value;
+        } else if (TEST_LABELS.some((term) => label.startsWith(term))) {
+            details.isTest = /^(oui|yes|vrai|true)/i.test(value);
         }
-        description = cells.eq(1).text().trim();
-        // On arrête le parcours des lignes
-        return false;
     });
 
-    return description;
+    return details;
 }
 
 // On récupère les dates de début et de fin de la semaine (lundi 6h -> dimanche) contenant une date donnée
@@ -183,21 +230,9 @@ export function getScheduleDates(weeksFromNow: number = 0): {
     startTimestamp: number;
     endTimestamp: number;
 } {
-    const now = new Date();
-    // Obtenir le jour actuel (0 = dimanche, 1 = lundi, ..., 6 = samedi)
-    let day = now.getDay();
-    // Ajustement si aujourd'hui est samedi
-    if (day === 6) {
-        // Passer au lundi suivant
-        now.setDate(now.getDate() + 2);
-        day = now.getDay(); // Recalculer le jour après avoir avancé
-    }
-    // Calculer la différence pour atteindre lundi
-    const daysToMonday = day === 0 ? 1 : 1 - day;
-    // Créer la date de début (lundi 6h00)
-    const startDate = new Date(now);
-    startDate.setDate(now.getDate() + daysToMonday + weeksFromNow * 7); // Passer au lundi de la semaine correspondante
-    startDate.setHours(6, 0, 0, 0); // Fixer à 6h00
+    // Lundi de la semaine courante (le samedi reste sur sa semaine)
+    const startDate = getCloserMonday(new Date());
+    startDate.setDate(startDate.getDate() + weeksFromNow * 7); // Passer au lundi de la semaine correspondante
     // Date de fin (dimanche de la même semaine, 6 jours après le début)
     const endDate = new Date(startDate);
     endDate.setDate(startDate.getDate() + 6); // Ajouter 6 jours

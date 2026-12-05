@@ -1,4 +1,249 @@
 import { load } from "cheerio";
+import { genderFromCivility } from "@/utils/avatar";
+
+// --- Menus WebAurion ---
+// La langue de l'interface dépend du compte : on accepte les libellés français et anglais.
+export const MENU_LABELS = {
+    notes: ["Mes notes", "My grades", "My marks"],
+    planning: ["Mon planning", "My planning", "My schedule", "My timetable"],
+    personalInfo: [
+        "Mes informations personnelles",
+        "Mes informations",
+        "Informations personnelles",
+        "Mes données personnelles",
+        "My personal information",
+        "My information"
+    ],
+    registrations: [
+        "Mes inscriptions de l'année en cours",
+        "Inscriptions de l'année en cours",
+        "My current year registrations"
+    ],
+    unavailability: [
+        "Mes indisponibilités",
+        "My unavailability",
+        "My unavailabilities"
+    ],
+    absences: ["Mes absences", "My absences"]
+} as const;
+
+// Entrées d'un sous-menu de la barre latérale, dans l'ordre (libellé + identifiant)
+export function getSidebarMenuItems(
+    html: string
+): { label: string; id: string }[] {
+    const parser = load(html);
+    const items: { label: string; id: string }[] = [];
+    parser("span.ui-menuitem-text").each((_, el) => {
+        const onclick = parser(el).closest("a").attr("onclick") ?? "";
+        const match = onclick.match(/'form:sidebar_menuid':'([^']+)'/);
+        if (match)
+            items.push({ label: parser(el).text().trim(), id: match[1] });
+    });
+    return items;
+}
+
+// Adresse d'envoi du formulaire principal d'une page ("/faces/MesAbsences.xhtml"), sans le préfixe /webAurion
+export function getFormAction(html: string): string | null {
+    const action = load(html)("form#form").attr("action");
+    if (!action) return null;
+    const path = action
+        .replace(/^https?:\/\/[^/]+/, "")
+        .replace(/^\/webAurion/, "");
+    return path.startsWith("/") ? path.split(";")[0] : null;
+}
+
+// Rubriques de la barre latérale (identifiants WebAurion ISEN Ouest)
+export const SIDEBAR_SUBMENUS = {
+    schooling: "291906", // Scolarité / Schooling
+    account: "291850" // Mon compte / My account
+} as const;
+
+// --- Page "Mes informations personnelles" (TeacherPage.xhtml) ---
+
+// Adresse de la photo d'identité (contenu dynamique PrimeFaces, lié à la session)
+export function getProfilePhotoSrc(html: string): string | null {
+    const src = load(html)('img[id$=":photo"]').attr("src");
+    return src ? src.trim() : null;
+}
+
+// Email personnel : premier champ texte contenant un email après le libellé "Email"
+// (les emails des parents sont dans d'autres onglets, plus loin dans la page)
+export function getProfileEmail(html: string): string | null {
+    const parser = load(html);
+    let afterEmailLabel = false;
+    for (const el of parser(
+        "span.ev_libelle, span.composant-type-string"
+    ).toArray()) {
+        const node = parser(el);
+        const text = node.text().trim();
+        if (node.hasClass("ev_libelle")) {
+            if (/e-?mail|courriel/i.test(text)) afterEmailLabel = true;
+            continue;
+        }
+        if (afterEmailLabel && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text)) {
+            return text;
+        }
+    }
+    return null;
+}
+
+// Civilité (Monsieur / Madame) de la fiche personnelle, si WebAurion l'affiche :
+// première valeur reconnue après un libellé « Civilité / Title / Sexe / Sex / Genre »
+// (ISEN Ouest, en anglais : « Sex » → « Male »)
+export function getProfileGender(html: string): "male" | "female" | null {
+    const parser = load(html);
+    let afterLabel = false;
+    for (const el of parser(
+        'span.ev_libelle, [class*="composant-type"], option[selected], .colonne2 > span'
+    ).toArray()) {
+        const node = parser(el);
+        const text = node.text().trim();
+        if (node.is("span.ev_libelle")) {
+            afterLabel = /civilit|^title$|^sexe?$|gender|genre/i.test(text);
+            continue;
+        }
+        if (!afterLabel || !text) continue;
+        const gender = genderFromCivility(text);
+        if (gender) return gender;
+    }
+    return null;
+}
+
+// --- Page "Mes inscriptions de l'année en cours" ---
+
+// Ligne d'inscription : groupe affiché ("FISA3N 2026-2027") et code ("CIPA3_NANTES")
+export type AurionRegistration = {
+    group: string;
+    code?: string;
+};
+
+// Lignes du tableau des inscriptions dont le type de groupe est PROMOTION
+// et le statut est INSCRIT (ou son équivalent anglais)
+export function getPromotionRegistrations(html: string): AurionRegistration[] {
+    const parser = load(html);
+    const registrations: AurionRegistration[] = [];
+    parser("tr[data-ri]").each((_, row) => {
+        // Chaque cellule porte son nom de colonne (mode reflow PrimeFaces) :
+        // <td><span class="ui-column-title">Groupe</span><span class="preformatted">A3N 2026-2027</span></td>
+        const record: Record<string, string> = {};
+        parser(row)
+            .find("td")
+            .each((_, cell) => {
+                const label = parser(cell)
+                    .find("span.ui-column-title")
+                    .text()
+                    .trim();
+                const value = parser(cell)
+                    .find("span.preformatted")
+                    .text()
+                    .trim();
+                if (label) record[label] = value;
+            });
+        const group = record["Groupe"] ?? record["Group"] ?? "";
+        const status =
+            record["Statut d'inscription"] ??
+            record["Registration status"] ??
+            "";
+        const type = record["Type de groupe"] ?? record["Group type"] ?? "";
+        const code = record["Code"] ?? "";
+        if (
+            /promotion/i.test(type) &&
+            /inscrit|registered|enrolled/i.test(status) &&
+            group
+        ) {
+            registrations.push({ group, code });
+        }
+    });
+    return registrations;
+}
+
+// --- Tableaux PrimeFaces génériques (reflow) ---
+
+// En-têtes + lignes d'un tableau de données Aurion
+export type AurionTable = {
+    headers: string[];
+    rows: string[][];
+};
+
+// Premier tableau .ui-datatable de la page : les cellules portent leur valeur
+// dans span.preformatted et le nom de colonne dans span.ui-column-title
+export function getDataTable(html: string): AurionTable | null {
+    const parser = load(html);
+    const headers: string[] = [];
+    const rows: string[][] = [];
+    parser(".ui-datatable")
+        .first()
+        .each((_, table) => {
+            parser(table)
+                .find("th span.ui-column-title")
+                .each((_, el) => {
+                    headers.push(parser(el).text().trim());
+                });
+            parser(table)
+                .find("tr[data-ri]")
+                .each((_, row) => {
+                    const cells: string[] = [];
+                    parser(row)
+                        .find("td")
+                        .each((_, cell) => {
+                            const value = parser(cell)
+                                .find("span.preformatted")
+                                .text()
+                                .trim();
+                            cells.push(value || parser(cell).text().trim());
+                        });
+                    if (cells.some((cell) => cell !== "")) rows.push(cells);
+                });
+        });
+    return rows.length ? { headers, rows } : null;
+}
+
+// --- Authentification unique ISEN (Keycloak, protocole CAS) ---
+// Depuis 2026, /webAurion/ redirige vers auth3.isen-ouest.fr/realms/ISEN
+// qui affiche le formulaire #kc-form-login.
+
+// Vrai si la page est le formulaire de connexion Keycloak
+export function isKeycloakLoginPage(html: string): boolean {
+    return load(html)("form#kc-form-login").length > 0;
+}
+
+// Adresse d'envoi du formulaire Keycloak (contient un session_code à usage unique)
+export function getKeycloakLoginAction(html: string): string | null {
+    const action = load(html)("form#kc-form-login").attr("action");
+    return action ? action.trim() : null;
+}
+
+// Adresse complète d'une redirection (en-tête Location absolu ou relatif)
+export function resolveRedirectUrl(
+    location: string,
+    currentUrl: string
+): string {
+    if (/^https?:\/\//i.test(location)) return location;
+    const origin = currentUrl.match(/^https?:\/\/[^/]+/i)?.[0] ?? "";
+    if (location.startsWith("//")) {
+        return currentUrl.split(":")[0] + ":" + location;
+    }
+    if (location.startsWith("/")) return origin + location;
+    // Relatif au dossier de l'adresse courante (sans paramètres)
+    const path = currentUrl.split(/[?#]/)[0];
+    return path.slice(0, path.lastIndexOf("/") + 1) + location;
+}
+
+// Vrai si le message Keycloak concerne l'identifiant ou le mot de passe
+// ("Nom d'utilisateur ou mot de passe invalide.", "Invalid username or password.")
+export function isInvalidCredentialsMessage(message: string): boolean {
+    return /invalide|invalid|incorrect/i.test(message);
+}
+
+// Message d'erreur affiché par Keycloak (identifiants invalides, compte bloqué...)
+export function getKeycloakError(html: string): string | null {
+    const parser = load(html);
+    const text = parser("#input-error, .kc-feedback-text, .alert-error")
+        .first()
+        .text()
+        .trim();
+    return text || null;
+}
 
 // Extraction du ViewState de la page HTML (obligatoire pour effectuer une requête)
 export function getViewState(html: string): string | undefined {
@@ -78,14 +323,19 @@ export function getName(html: string): string {
  * @param {string} label - Le texte du menu à rechercher (ex: "Mon planning" ou "Mes notes")
  * @returns {string|null} Le sidebar_menuid correspondant, ou null si non trouvé
  */
-export function getSidebarMenuId(html: string, label: string): string | null {
+export function getSidebarMenuId(
+    html: string,
+    label: string | readonly string[]
+): string | null {
     const parser = load(html);
+    // Libellés acceptés (WebAurion s'affiche en français ou en anglais selon le compte)
+    const labels = typeof label === "string" ? [label] : label;
 
-    // Cherche le span dont le texte commence par `label`
+    // Cherche le span dont le texte commence par l'un des libellés
     const span = parser("span.ui-menuitem-text")
         .filter((_, el) => {
             const text = parser(el).text().trim();
-            return text.startsWith(label);
+            return labels.some((candidate) => text.startsWith(candidate));
         })
         .first();
 

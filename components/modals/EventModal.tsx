@@ -1,17 +1,18 @@
 import { PlanningEvent } from "@/webAurion/utils/types";
 import { View, StyleSheet, Linking } from "react-native";
-import { LoadingText, Text } from "../Texts";
+import { Text } from "../Texts";
+import { Skeleton } from "../ui/skeleton";
 import { ColorPalette } from "@/constants/Colors";
 import useColors from "@/hooks/useColors";
+import { textStyle } from "@/constants/tokens";
 
 import { Sheet } from "../Sheet";
 import { MaterialIcons } from "@expo/vector-icons";
-import { formatFullDate } from "@/utils/date";
 import { getSubjectColor, getSubjectIcon } from "@/utils/colors";
 import { Button } from "../Buttons";
 import { useCallback, useMemo } from "react";
 import { getPlanningEventLabel } from "@/utils/planning";
-import useEventDescription from "@/hooks/useEventDescription";
+import useEventDetails from "@/hooks/useEventDetails";
 
 type EventModalProps = {
     visible: boolean;
@@ -23,8 +24,9 @@ export default function EventModal(props: EventModalProps) {
     const colors = useColors();
     const popupStyles = useMemo(() => createPopupStyles(colors), [colors]);
 
-    // La description n'est pas fournie avec l'emploi du temps: on la récupère à l'ouverture
-    const { description, loading: descriptionLoading } = useEventDescription(
+    // Le détail complet n'est pas fourni avec l'emploi du temps :
+    // on récupère la description à l'ouverture
+    const { details, loading: detailsLoading } = useEventDetails(
         event,
         visible
     );
@@ -81,49 +83,25 @@ export default function EventModal(props: EventModalProps) {
                         size={14}
                     />
                 </View>
-                <View>
-                    <Text style={popupStyles.headerTitle}>
-                        {getPlanningEventLabel(event)}
-                    </Text>
-                    <Text style={popupStyles.headerSubtitle}>
-                        {event.className}
-                    </Text>
-                </View>
-            </View>
-            <View style={popupStyles.fieldBox}>
-                <Text style={popupStyles.fieldTitle}>Date de début</Text>
-                <Text style={[popupStyles.fieldTag, popupStyles.fieldTagLight]}>
-                    {formatFullDate(new Date(event.start))}
+                <Text style={popupStyles.headerTitle} numberOfLines={2}>
+                    {getPlanningEventLabel(event)}
                 </Text>
             </View>
-            <View style={popupStyles.fieldBox}>
-                <Text style={popupStyles.fieldTitle}>Date de fin</Text>
-                <Text style={[popupStyles.fieldTag, popupStyles.fieldTagLight]}>
-                    {formatFullDate(new Date(event.end))}
-                </Text>
-            </View>
-            <View style={popupStyles.fieldBox}>
-                <Text style={popupStyles.fieldTitle}>Salle</Text>
-                <Text style={[popupStyles.fieldTag, popupStyles.fieldTagBlack]}>
-                    {event.room || "?"}
-                </Text>
-            </View>
-            {/* Description du cours (uniquement si le cours en possède une) */}
-            {(descriptionLoading || description !== "") && (
-                <View>
-                    <Text style={popupStyles.fieldTitle}>Description</Text>
-                    {descriptionLoading ? (
-                        <LoadingText style={popupStyles.fieldValue} />
-                    ) : (
-                        <Text style={popupStyles.fieldValue}>
-                            {description}
-                        </Text>
-                    )}
-                </View>
-            )}
+            {/* Description du cours ; explicitement indiquée si absente */}
             <View>
-                <Text style={popupStyles.fieldTitle}>Assuré par</Text>
-                <Text style={popupStyles.fieldValue}>{event.instructors}</Text>
+                <Text style={popupStyles.fieldTitle}>Description</Text>
+                {detailsLoading ? (
+                    <View className="gap-2">
+                        <Skeleton className="h-4 w-full" />
+                        <Skeleton className="h-4 w-2/3" />
+                    </View>
+                ) : (
+                    <Text style={popupStyles.fieldValue}>
+                        {details.description !== ""
+                            ? details.description
+                            : "Aucune description pour ce cours"}
+                    </Text>
+                )}
             </View>
             <View>
                 <Text style={popupStyles.fieldTitle}>Pour les groupes</Text>
@@ -147,68 +125,35 @@ const createPopupStyles = (colors: ColorPalette) =>
     StyleSheet.create({
         container: {
             padding: 20,
-            gap: 20
+            gap: 14
         },
         headerBox: {
             flexDirection: "row",
-            alignItems: "center",
+            alignItems: "flex-start",
             gap: 10
         },
         headerIcon: {
             width: 22,
             height: 22,
+            marginTop: 3,
             borderRadius: 999,
             justifyContent: "center",
             alignItems: "center"
         },
         headerTitle: {
-            fontSize: 18,
-            fontWeight: 400
-        },
-        headerSubtitle: {
-            fontSize: 12,
-            fontWeight: 400,
-            color: colors.gray
+            ...textStyle("title"),
+            flex: 1
         },
         fieldTitle: {
-            fontSize: 10,
-            fontWeight: 700,
-            color: colors.gray,
-            textTransform: "uppercase"
-        },
-        fieldBox: {
-            gap: 4,
-            alignItems: "flex-start"
+            ...textStyle("caption"),
+            color: colors.muted
         },
         fieldValue: {
-            fontSize: 14,
-            fontWeight: 400
-        },
-        fieldTag: {
-            paddingBlock: 5,
-            paddingInline: 10,
-            borderRadius: 5,
-            textAlign: "center",
-            fontSize: 12,
-            fontWeight: 600
-        },
-        fieldTagLight: {
-            backgroundColor: colors.light
-        },
-        fieldTagBlack: {
-            backgroundColor: colors.contrast,
-            color: colors.white
+            ...textStyle("body")
         },
         meetingButton: {
-            marginTop: 10,
-            alignSelf: "flex-start",
-            paddingHorizontal: 16,
-            paddingVertical: 8,
-            backgroundColor: colors.primary,
-            borderRadius: 8
+            marginTop: 12,
+            alignSelf: "flex-start"
         },
-        meetingButtonText: {
-            fontSize: 14,
-            fontWeight: 600
-        }
+        meetingButtonText: {}
     });

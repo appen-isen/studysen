@@ -21,6 +21,7 @@ import { getResponsiveMaxWidth } from "@/utils/responsive";
 import { getCardStyle } from "@/constants/Styles";
 import { useState, useEffect, useMemo } from "react";
 import { MaterialIcons } from "@expo/vector-icons";
+import { radius, textStyle } from "@/constants/tokens";
 
 export default function PlanningList(props: {
     events: PlanningEvent[];
@@ -125,6 +126,13 @@ export default function PlanningList(props: {
     );
 }
 
+// Libellé du badge quand le cours a lieu maintenant
+const CURRENT_LABEL = "En cours";
+
+// Le type d'événement (className FullCalendar) signale les évaluations
+const EXAM_CLASSNAME =
+    /epreuve|examen|partiel|\bds\b|dst|controle|rattrapage/i;
+
 export function ListEvent(props: {
     event: PlanningEvent;
     onPress: (event: PlanningEvent) => void;
@@ -142,13 +150,13 @@ export function ListEvent(props: {
             const end = new Date(props.event.end);
             if (now >= start && now <= end) {
                 // L'événement est en cours
-                setTimeText("EN COURS");
+                setTimeText(CURRENT_LABEL);
             } else if (start > now) {
                 const diffMinutes =
                     Math.floor((start.getTime() - now.getTime()) / 60000) + 1;
                 // L'événement n'a pas encore commencé mais débute dans moins d'une heure
                 if (diffMinutes <= 60) {
-                    setTimeText(`DANS ${diffMinutes} MINUTES`);
+                    setTimeText(`Dans ${diffMinutes} min`);
                 } else {
                     setTimeText("");
                 }
@@ -170,14 +178,14 @@ export function ListEvent(props: {
     // Style pour le badge de l'événement en cours ou à venir dans X minutes
     const currentEventTextStyle = {
         ...styles.currentTimeText,
-        ...(timeText.startsWith("DANS") ? styles.inXMinutesText : {})
+        ...(timeText !== CURRENT_LABEL ? styles.inXMinutesText : {})
     };
     return (
         <AnimatedPressable
             //On applique une bordure à gauche de la carte si l'événement est en cours
             style={[
                 styles.eventBox,
-                timeText === "EN COURS" ? styles.currentEventBorder : {}
+                timeText === CURRENT_LABEL ? styles.currentEventBorder : {}
             ]}
             onPress={() => props.onPress(props.event)}
             onLayout={props.handleLayout}
@@ -206,6 +214,17 @@ export function ListEvent(props: {
                 <Text style={styles.headerTitle}>
                     {getPlanningEventLabel(props.event)}
                 </Text>
+                {/* Type de séance ou épreuve à droite du nom ; rien pour un cours normal */}
+                {EXAM_CLASSNAME.test(props.event.className) ? (
+                    <Text style={[styles.tag, styles.tagExam]}>ÉPREUVE</Text>
+                ) : (
+                    !!props.event.className &&
+                    props.event.className !== "COURS" && (
+                        <Text style={[styles.tag, styles.tagBlack]}>
+                            {props.event.className.toUpperCase()}
+                        </Text>
+                    )
+                )}
             </View>
             <View>
                 <Text style={styles.fieldTitle}>Assuré par</Text>
@@ -244,24 +263,26 @@ const createStyles = (colors: ColorPalette) =>
             borderRadius: 999
         },
         noData: {
-            fontSize: 14,
-            fontWeight: 400,
+            ...textStyle("body"),
+            color: colors.muted,
             textAlign: "center",
             ...getCardStyle(colors),
+            backgroundColor: colors.background,
             padding: 20,
             width: "100%"
         },
+        // Carte d'un cours : fond du thème, bordure fine
         eventBox: {
             ...getCardStyle(colors),
-            paddingBlock: 10,
-            paddingInline: 20,
+            backgroundColor: colors.background,
+            padding: 16,
             width: "100%",
             flexDirection: "column",
             justifyContent: "center",
-            gap: 20
+            gap: 12
         },
         currentEventBorder: {
-            borderColor: colors.primary,
+            borderColor: colors.foreground,
             borderWidth: 1.5
         },
         headerBox: {
@@ -271,8 +292,7 @@ const createStyles = (colors: ColorPalette) =>
         },
         headerTitle: {
             flex: 1,
-            fontSize: 18,
-            fontWeight: 600
+            ...textStyle("subtitle")
         },
         headerIcon: {
             width: 20,
@@ -282,53 +302,54 @@ const createStyles = (colors: ColorPalette) =>
             alignItems: "center"
         },
         // Affichage du temps restant avant le début de l'événement
+        // Badge "En cours" / "Dans X min"
         currentTimeText: {
+            ...textStyle("caption"),
+            fontWeight: "700",
+            alignSelf: "flex-start",
+            overflow: "hidden",
             backgroundColor: colors.primary,
-            borderRadius: 15,
-            width: 120,
-            color: colors.white,
-            textAlign: "center",
-            fontSize: 12,
-            padding: 2,
-            fontWeight: 900
+            color: colors.primaryForeground,
+            borderRadius: radius.full,
+            paddingVertical: 2,
+            paddingHorizontal: 10
         },
         inXMinutesText: {
-            color: colors.black,
-            backgroundColor: colors.lightGray,
-            fontSize: 10
+            color: colors.foreground,
+            backgroundColor: colors.surface
         },
         // Affichage des informations de l'événement
         fieldTitle: {
-            fontSize: 10,
-            fontWeight: "bold",
-            color: colors.gray,
-            textTransform: "uppercase"
+            ...textStyle("caption"),
+            color: colors.muted
         },
         fieldValue: {
-            fontSize: 14
+            ...textStyle("bodySmall")
         },
         tagsBox: {
             flexDirection: "row",
             flexWrap: "wrap",
-            gap: 15
+            gap: 8
         },
         tag: {
-            paddingBlock: 5,
-            paddingInline: 10,
-            borderRadius: 5,
-            fontSize: 14,
-            fontWeight: 600
+            ...textStyle("label"),
+            overflow: "hidden",
+            paddingVertical: 4,
+            paddingHorizontal: 12,
+            borderRadius: radius.full
         },
         tagLight: {
-            backgroundColor: colors.light,
-            color: colors.black
+            backgroundColor: colors.surface,
+            color: colors.foreground
         },
         tagBlack: {
-            backgroundColor: colors.contrast,
-            color: colors.white
-        },
-        tagPrimary: {
             backgroundColor: colors.primary,
-            color: colors.white
+            color: colors.primaryForeground
+        },
+        // Épreuve : rouge franc, c'est l'information à ne pas rater
+        tagExam: {
+            backgroundColor: colors.error,
+            color: colors.primaryForeground,
+            fontWeight: "700"
         }
     });

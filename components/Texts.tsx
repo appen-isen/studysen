@@ -2,11 +2,20 @@ import {
     TextProps,
     Text as NativeText,
     Animated,
+    useAnimatedValue,
     StyleProp,
     TextStyle
 } from "react-native";
 import useColors from "@/hooks/useColors";
-import { useEffect, useRef } from "react";
+import { textStyle, typography } from "@/constants/tokens";
+import { useEffect } from "react";
+
+// Base commune : police Mona Sans et taille "body" du design system.
+// Pas d'interligne imposé : les écrans existants fixent souvent leur propre fontSize.
+const BASE_STYLE: TextStyle = {
+    fontFamily: typography.fontFamily.sans,
+    fontSize: textStyle("body").fontSize
+};
 
 // Fonction pour afficher du texte en gras
 export function Bold(props: TextProps) {
@@ -14,7 +23,13 @@ export function Bold(props: TextProps) {
     return (
         <Text
             {...props}
-            style={[{ fontWeight: "bold", color: colors.black }, props.style]}
+            style={[
+                {
+                    fontWeight: typography.fontWeight.bold,
+                    color: colors.foreground
+                },
+                props.style
+            ]}
         />
     );
 }
@@ -23,7 +38,10 @@ export function Text(props: TextProps) {
     // Text qui a une couleur par défaut adaptée au thème, surchageable via props.style
     const colors = useColors();
     return (
-        <NativeText {...props} style={[{ color: colors.black }, props.style]} />
+        <NativeText
+            {...props}
+            style={[BASE_STYLE, { color: colors.foreground }, props.style]}
+        />
     );
 }
 
@@ -38,7 +56,7 @@ export function LoadingText({
     style
 }: LoadingTextProps) {
     const colors = useColors();
-    const opacity = useRef(new Animated.Value(0.3)).current;
+    const opacity = useAnimatedValue(0.3);
 
     useEffect(() => {
         const animation = Animated.loop(
@@ -61,7 +79,9 @@ export function LoadingText({
     }, [opacity]);
 
     return (
-        <Animated.Text style={[{ color: colors.gray }, style, { opacity }]}>
+        <Animated.Text
+            style={[BASE_STYLE, { color: colors.muted }, style, { opacity }]}
+        >
             {text}
         </Animated.Text>
     );

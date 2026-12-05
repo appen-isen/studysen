@@ -1,3 +1,4 @@
+import { MENU_LABELS } from "../utils/AurionUtils";
 import { generateDemoNotes } from "../utils/demo";
 import { getNotesFromResponse } from "../utils/NoteUtils";
 import { NotesList } from "../utils/types";
@@ -10,7 +11,12 @@ class NotesApi {
     }
 
     // Récupération des notes
+    // Une navigation WebAurion à la fois (voir Session.exclusive)
     public fetchNotes(): Promise<NotesList[]> {
+        return this.session.exclusive(() => this.loadNotes());
+    }
+
+    private loadNotes(): Promise<NotesList[]> {
         return new Promise<NotesList[]>(async (resolve, reject) => {
             //Mode démo
             if (this.session.isDemo()) {
@@ -18,7 +24,7 @@ class NotesApi {
             }
             try {
                 // On initialise le ViewState (obligatoire pour avoir une réponse correcteur du backend)
-                await this.session.getViewState("Mes notes");
+                await this.session.getViewState(MENU_LABELS.notes);
                 const response = await this.session.sendGET<string>(
                     "/faces/LearnerNotationListPage.xhtml"
                 );

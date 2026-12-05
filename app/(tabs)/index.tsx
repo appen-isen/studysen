@@ -1,20 +1,27 @@
-import { useEffect, useMemo, useState } from "react";
-import { StyleSheet, View, RefreshControl } from "react-native";
-import { Text } from "@/components/Texts";
-import { AnimatedPressable } from "@/components/Buttons";
-import { ColorPalette } from "@/constants/Colors";
+import { useEffect, useRef, useState } from "react";
+import { View, RefreshControl } from "react-native";
+import {
+    CalendarCheck,
+    ChevronRight,
+    type LucideIcon
+} from "lucide-react-native";
+import { APP_ICONS } from "@/components/icons";
+import { Button } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icon";
+import { Text } from "@/components/ui/text";
 import useColors from "@/hooks/useColors";
-import { MaterialCommunityIcons } from "@expo/vector-icons";
+import useSessionStore from "@/stores/sessionStore";
 import { useNotesStore, usePlanningStore } from "@/stores/webaurionStore";
-import { useSyncStore } from "@/stores/syncStore";
-import { syncData } from "@/services/syncService";
+import { syncData, updatePlanning } from "@/services/syncService";
 import { Note, PlanningEvent } from "@/webAurion/utils/types";
 import {
     findEvent,
     getCurrentEvent,
+    getNextDayEvents,
     getNextEventToday,
     updatePlanningForListMode
 } from "@/utils/planning";
+import { getRelativeDayLabel } from "@/utils/date";
 import { ListEvent } from "@/components/planning/PlanningList";
 import EventModal from "@/components/modals/EventModal";
 import { getLatestNotes } from "@/utils/notes";
@@ -24,24 +31,20 @@ import {
     requestPermissions
 } from "@/utils/notificationConfig";
 import useSettingsStore, { campusToId } from "@/stores/settingsStore";
-import { Page, PageHeader } from "@/components/Page";
+import { Page } from "@/components/Page";
 import { NoteElement } from "@/components/Note";
 import NoteModal from "@/components/modals/NoteModal";
 import { getResponsiveMaxWidth } from "@/utils/responsive";
-import { getCardStyle } from "@/constants/Styles";
-import { getFirstNameFromName } from "@/utils/account";
-import { SyncBadge } from "@/components/Sync";
+import { ProfileMenuButton } from "@/components/ProfileMenu";
+import { BrandLogo } from "@/components/BrandLogo";
 
 export default function HomeScreen() {
     const router = useRouter();
     const { notes } = useNotesStore();
-    const { settings } = useSettingsStore();
-    const { syncStatus } = useSyncStore();
     const colors = useColors();
-    const styles = useMemo(() => createStyles(colors), [colors]);
-    const sectionStyles = useMemo(() => createSectionStyles(colors), [colors]);
     // Gestion du planning
     const { planning } = usePlanningStore();
+    const session = useSessionStore((state) => state.session);
     // On formate le planning pour le mode liste
     const formattedPlanning = updatePlanningForListMode(planning);
 
@@ -52,15 +55,35 @@ export default function HomeScreen() {
     const [selectedNote, setSelectedNote] = useState<Note | null>();
     const [noteModalInfoVisible, setNoteModalInfoVisible] = useState(false);
 
+    // Si le planning chargé ne contient plus rien après aujourd'hui (week-end,
+    // fin de semaine), la semaine suivante n'a jamais été téléchargée :
+    // on la précharge pour alimenter la section « À venir ».
+    // Une seule tentative par session : si cette semaine est vide aussi (vacances,
+    // compte démo), relancer à chaque mise à jour du planning bouclait à l'infini.
+    const prefetchedForSession = useRef<unknown>(null);
+    useEffect(() => {
+        // Pas de requête avant la fin de la connexion automatique
+        if (!session || prefetchedForSession.current === session) return;
+        const hasFutureEvents = planning.some(
+            (event) => new Date(event.end) > new Date()
+        );
+        if (hasFutureEvents) return;
+        prefetchedForSession.current = session;
+        void updatePlanning(1);
+    }, [planning, session]);
+
     // Demande initiale si au moins un type de notification est activé.
     useEffect(() => {
+        const { settings } = useSettingsStore.getState();
         if (!settings.notificationsEnabled && !settings.clubsNotifications) {
             return;
         }
         requestPermissions().then((granted) => {
             const { settings: currentSettings } = useSettingsStore.getState();
             if (granted && currentSettings.clubsNotifications) {
-                registerDeviceForNotifications(campusToId(currentSettings.campus));
+                registerDeviceForNotifications(
+                    campusToId(currentSettings.campus)
+                );
             }
         });
     }, []);
@@ -70,9 +93,29 @@ export default function HomeScreen() {
         router.push("/notes");
     };
 
+    // Un seul calcul par rendu, partagé par les lignes et l'état vide
+    const currentEvent = getCurrentEvent(formattedPlanning);
+    const nextEvent = getNextEventToday(formattedPlanning);
+    // Journée terminée (ou vide) : on bascule sur le prochain jour avec des cours
+    const nextDay =
+        currentEvent === null && nextEvent === null
+            ? getNextDayEvents(formattedPlanning)
+            : null;
+
+    //Affiche les informations d'un cours dans une modal
+    const openEvent = (planningEvent: PlanningEvent) => {
+        //Si c'est un congé, on affiche directement les informations
+        if (planningEvent.className === "CONGES") {
+            setSelectedEvent(planningEvent);
+        } else {
+            //Sinon on affiche les informations complètes de l'événement
+            setSelectedEvent(findEvent(planning, planningEvent));
+        }
+        setEventModalInfoVisible(true);
+    };
+
     return (
         <Page
-            style={styles.container}
             scrollable={true}
             refreshControl={
                 <RefreshControl
@@ -83,119 +126,103 @@ export default function HomeScreen() {
                 />
             }
         >
-            <SyncBadge />
-            {/* En tête de la page */}
-            <PageHeader title="Accueil" />
-            {/* Affichage prénom */}
-            <View style={[sectionStyles.section, styles.welcomeBox]}>
-                <Text style={styles.heyText}>
-                    Salut,{" "}
-                    <Text style={styles.firstnameText}>
-                        {getFirstNameFromName(settings.username)}
-                    </Text>
-                </Text>
-            </View>
-            {/* événement en cours */}
-            <View style={sectionStyles.section}>
-                {/* Titre de la section */}
-                <Text style={sectionStyles.titleText}>EN CE MOMENT</Text>
+            <View
+                className="w-full gap-8 self-center pb-8 pt-6"
+                style={{ maxWidth: getResponsiveMaxWidth() }}
+            >
+                {/* En-tête : avatar (ouvre le panneau latéral) et logo Studysen centré */}
+                <View className="h-11 flex-row items-center justify-center">
+                    <View className="absolute left-0">
+                        {/* Pas de bonnet ici : le logo de l'accueil en porte déjà un */}
+                        <ProfileMenuButton hat={false} />
+                    </View>
+                    <BrandLogo
+                        variant="wordmark"
+                        height={26}
+                        label="Studysen, accueil"
+                    />
+                </View>
 
-                <View style={sectionStyles.content}>
-                    {/* Événement en cours */}
-                    {getCurrentEvent(formattedPlanning) !== null && (
+                {/* Événement en cours et suivant (ou journée à venir si la journée est finie) */}
+                <Section title={nextDay ? "À venir" : "En ce moment"}>
+                    {currentEvent !== null && (
                         <ListEvent
-                            event={getCurrentEvent(formattedPlanning)!}
+                            event={currentEvent}
                             handleLayout={() => {}}
-                            //Affiche les informations d'un cours dans une modal
-                            onPress={(planningEvent) => {
-                                //Si c'est un congé, on affiche directement les informations
-                                if (planningEvent.className === "CONGES") {
-                                    setSelectedEvent(planningEvent);
-                                } else {
-                                    //Sinon on affiche les informations complètes de l'événement
-                                    setSelectedEvent(
-                                        findEvent(planning, planningEvent)
-                                    );
-                                }
-                                setEventModalInfoVisible(true);
-                            }}
+                            onPress={openEvent}
                         />
                     )}
-                    {/* Événement à venir */}
-                    {getNextEventToday(formattedPlanning) !== null && (
+                    {nextEvent !== null && (
                         <ListEvent
-                            event={getNextEventToday(formattedPlanning)!}
+                            event={nextEvent}
                             handleLayout={() => {}}
-                            //Affiche les informations d'un cours dans une modal
-                            onPress={(planningEvent) => {
-                                //Si c'est un congé, on affiche directement les informations
-                                if (planningEvent.className === "CONGES") {
-                                    setSelectedEvent(planningEvent);
-                                } else {
-                                    //Sinon on affiche les informations complètes de l'événement
-                                    setSelectedEvent(
-                                        findEvent(planning, planningEvent)
-                                    );
-                                }
-                                setEventModalInfoVisible(true);
-                            }}
+                            onPress={openEvent}
                         />
+                    )}
+                    {/* Tous les cours du jour sont finis : la journée à venir */}
+                    {nextDay !== null && (
+                        <View className="gap-3">
+                            <Text variant="body" tone="muted">
+                                {getRelativeDayLabel(nextDay.date)}
+                            </Text>
+                            {nextDay.events.map((event) => (
+                                <ListEvent
+                                    key={`${event.id}-${event.start}`}
+                                    event={event}
+                                    handleLayout={() => {}}
+                                    onPress={openEvent}
+                                />
+                            ))}
+                        </View>
                     )}
                     {/* Si aucun événement n'est trouvé, on affiche un message */}
-                    {getCurrentEvent(formattedPlanning) === null &&
-                        getNextEventToday(formattedPlanning) === null && (
-                            <Text style={styles.noEventText}>
-                                Aucun événement à venir aujourd'hui
-                            </Text>
+                    {currentEvent === null &&
+                        nextEvent === null &&
+                        nextDay === null && (
+                            <EmptyRow icon={CalendarCheck}>
+                                Aucun cours à venir
+                            </EmptyRow>
                         )}
-                </View>
-            </View>
-            {/* Notes */}
-            <View style={sectionStyles.section}>
-                {/* Titre de la section */}
-                <Text style={sectionStyles.titleText}>NOTES RÉCENTES</Text>
-                {/* Contenu de la section */}
-                <View style={sectionStyles.content}>
-                    {/* On récupère et affiche les trois dernières notes */}
-                    <View style={styles.notesCard}>
-                        {getLatestNotes(notes, 3).map((note, index) => (
-                            <NoteElement
-                                key={note.code + index}
-                                note={note}
-                                onPress={() => {
-                                    setSelectedNote(note);
-                                    setNoteModalInfoVisible(true);
-                                }}
-                            />
-                        ))}
-                        {/* S'il n'y a pas de notes */}
-                        {notes.length === 0 && (
-                            <Text style={styles.noNoteText}>
-                                Aucune note récente pour le moment
-                            </Text>
-                        )}
-                    </View>
-                    {notes.length > 0 && (
-                        // Bouton pour voir toutes les notes
-                        <AnimatedPressable
-                            style={styles.allNotesButton}
-                            //On redirige vers l'onglet notes
-                            onPress={handleViewNotes}
-                            scale={0.9}
-                        >
-                            <View style={styles.allNotesButtonContent}>
-                                <MaterialCommunityIcons
-                                    name="dots-horizontal"
-                                    size={20}
-                                    color={colors.black}
+                </Section>
+
+                {/* Notes */}
+                <Section
+                    title="Notes récentes"
+                    action={
+                        notes.length > 0 && (
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                onPress={handleViewNotes}
+                                hitSlop={8}
+                                accessibilityLabel="Voir toutes les notes"
+                            >
+                                <Text>Voir tout</Text>
+                                <Icon as={ChevronRight} className="size-4" />
+                            </Button>
+                        )
+                    }
+                >
+                    {notes.length > 0 ? (
+                        // Les trois dernières notes
+                        <View className="rounded-2xl border border-border px-4 py-2">
+                            {getLatestNotes(notes, 3).map((note, index) => (
+                                <NoteElement
+                                    key={note.code + index}
+                                    note={note}
+                                    onPress={() => {
+                                        setSelectedNote(note);
+                                        setNoteModalInfoVisible(true);
+                                    }}
                                 />
-                                <Text style={styles.allNotesButtonText}>
-                                    Voir plus
-                                </Text>
-                            </View>
-                        </AnimatedPressable>
+                            ))}
+                        </View>
+                    ) : (
+                        <EmptyRow icon={APP_ICONS.school}>
+                            Aucune note pour le moment
+                        </EmptyRow>
                     )}
-                </View>
+                </Section>
             </View>
             {/* Modal pour afficher les informations d'un cours */}
             {selectedEvent && (
@@ -213,105 +240,37 @@ export default function HomeScreen() {
                     setVisible={setNoteModalInfoVisible}
                 ></NoteModal>
             )}
-            {/* Modal pour afficher les informations d'une note */}
         </Page>
     );
 }
 
-const createStyles = (colors: ColorPalette) =>
-    StyleSheet.create({
-        container: {
-            gap: 35
-        },
-        scrollView: {
-            width: "100%"
-        },
-        scrollContainer: {
-            alignItems: "center",
-            justifyContent: "flex-start",
-            paddingBottom: 20
-        },
-        title: {
-            fontSize: 25,
-            fontWeight: "bold",
-            color: colors.primary
-        },
-        //Texte de bienvenue
-        welcomeBox: {
-            justifyContent: "flex-start",
-            alignItems: "flex-start",
-            width: "100%"
-        },
-        heyText: {
-            fontSize: 25
-        },
-        firstnameText: {
-            color: colors.primary
-        },
-        // Texte quand il n'y a pas d'événement
-        noEventText: {
-            fontSize: 16,
-            textAlign: "center",
-            ...getCardStyle(colors),
-            padding: 20,
-            width: "100%"
-        },
-        // Texte quand il n'y a pas de note
-        noNoteText: {
-            fontSize: 16,
-            textAlign: "center",
-            paddingVertical: 10
-        },
-        //Notes
-        notesCard: {
-            ...getCardStyle(colors),
-            paddingVertical: 10,
-            paddingHorizontal: 15,
-            width: "100%"
-        },
-        allNotesButton: {
-            ...getCardStyle(colors),
-            borderRadius: 8,
-            alignSelf: "flex-start",
-            paddingVertical: 5,
-            paddingHorizontal: 10
-        },
-        allNotesButtonContent: {
-            flexDirection: "row",
-            gap: 10
-        },
-        allNotesButtonText: {
-            fontSize: 14,
-            fontWeight: "normal",
-            color: colors.black
-        }
-    });
+// Section de l'accueil : titre (et action éventuelle) aligné sur le contenu
+function Section(props: {
+    title: string;
+    action?: React.ReactNode;
+    children: React.ReactNode;
+}) {
+    return (
+        <View className="gap-3">
+            <View className="min-h-9 flex-row items-center justify-between">
+                <Text variant="subtitle" role="heading">
+                    {props.title}
+                </Text>
+                {props.action}
+            </View>
+            <View className="gap-3">{props.children}</View>
+        </View>
+    );
+}
 
-// Styles pour les sections
-const createSectionStyles = (colors: ColorPalette) =>
-    StyleSheet.create({
-        section: {
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            justifyContent: "center",
-            alignSelf: "center",
-            width: "100%",
-            maxWidth: getResponsiveMaxWidth()
-        },
-        titleText: {
-            fontSize: 16,
-            color: colors.gray,
-            fontWeight: "bold",
-            alignSelf: "flex-start"
-        },
-        content: {
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            justifyContent: "center",
-            minHeight: 140,
-            width: "100%",
-            gap: 15
-        }
-    });
+// État vide d'une section : icône et phrase courte, sans carte
+function EmptyRow(props: { icon: LucideIcon; children: React.ReactNode }) {
+    return (
+        <View className="flex-row items-center gap-3 rounded-2xl border border-border px-4 py-4">
+            <Icon as={props.icon} className="size-5 text-muted-foreground" />
+            <Text variant="body" tone="muted" className="flex-1">
+                {props.children}
+            </Text>
+        </View>
+    );
+}

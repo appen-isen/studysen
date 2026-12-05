@@ -1,3 +1,9 @@
+import type {
+    Absence,
+    AbsencesReport,
+    Unavailability,
+    UnavailabilityFormInfo
+} from "./AbsenceUtils";
 import { getSemesterFromCode } from "@/utils/notes";
 import { NotesList, PlanningEvent } from "./types";
 import { mergePlanning } from "@/utils/planning";
@@ -794,3 +800,91 @@ export function generateDemoPosts(): PostType[] {
         }
     ];
 }
+
+// ─── Absences et indisponibilités (mode démo) ───────────────────────────────
+
+// Jour relatif à aujourd'hui, au format aaaa-mm-jj et jj/mm/aaaa
+function demoDay(daysAgo: number) {
+    const date = new Date();
+    date.setDate(date.getDate() - daysAgo);
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const iso = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+    const label = `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()}`;
+    return { iso, label };
+}
+
+export function generateDemoAbsences(): AbsencesReport {
+    const recent = demoDay(2);
+    const older = demoDay(23);
+    const oldest = demoDay(60);
+    const absences: Absence[] = [
+        {
+            id: "demo-absence-1",
+            date: recent.iso,
+            dateLabel: recent.label,
+            start: "17:30",
+            end: "19:30",
+            duration: "2:00",
+            reason: "Absence non justifiée",
+            kind: "unjustified",
+            course: "Japonais",
+            instructor: "Marie MARTIN",
+            discipline: "Langue vivante 2"
+        },
+        {
+            id: "demo-absence-2",
+            date: older.iso,
+            dateLabel: older.label,
+            start: "08:00",
+            end: "10:00",
+            duration: "1:00",
+            reason: "Retard en cours ou départ",
+            kind: "late",
+            course: "Linux S5",
+            instructor: "Paul DURAND",
+            discipline: "Linux"
+        },
+        {
+            id: "demo-absence-3",
+            date: oldest.iso,
+            dateLabel: oldest.label,
+            start: "14:00",
+            end: "18:30",
+            duration: "4:30",
+            reason: "Absences diverses justifiées",
+            kind: "justified",
+            course: "",
+            instructor: "",
+            discipline: "Événement extérieur"
+        }
+    ];
+    return { absences, total: absences.length, totalDuration: "7:30" };
+}
+
+export function generateDemoUnavailability(): Unavailability {
+    const day = demoDay(60).label;
+    return {
+        start: `${day} 08:00`,
+        end: `${day} 19:00`,
+        reason: "Autre",
+        comment: "Forum entreprises",
+        proof: null
+    };
+}
+
+// Mêmes champs obligatoires que le formulaire ISEN Ouest
+export const DEMO_UNAVAILABILITY_FORM: UnavailabilityFormInfo = {
+    defaultReason: "demo-validation",
+    reasonOptions: [
+        { value: "demo-validation", label: "En cours de validation" }
+    ],
+    required: {
+        start: true,
+        end: true,
+        reason: true,
+        comment: true,
+        proof: false
+    },
+    description: "",
+    proofDescription: ""
+};
