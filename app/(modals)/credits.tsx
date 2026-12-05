@@ -1,175 +1,109 @@
 import { View, StyleSheet } from "react-native";
-import { Page, PageHeader } from "@/components/Page";
+import { Link, useRouter } from "expo-router";
 import { Text, Bold } from "@/components/Texts";
-import { nativeApplicationVersion, nativeBuildVersion } from "expo-application";
+import { Sheet } from "@/components/Sheet";
 import { ColorPalette } from "@/constants/Colors";
 import useColors from "@/hooks/useColors";
-import { useEffect, useMemo, useState } from "react";
-import { Link } from "expo-router";
-import { API_BASE_URL } from "@/utils/config";
-import { getResponsiveMaxWidth } from "@/utils/responsive";
-import { fetch } from "expo/fetch";
-import { updateId } from "expo-updates";
+import { textStyle } from "@/constants/tokens";
+import { useMemo } from "react";
 
-//Les crédits
+//La page « À propos », présentée en fiche bas de page floutée (route transparentModal)
 export default function Credits() {
-    const [backendAvailable, setBackendAvailable] = useState(true);
+    const router = useRouter();
     const colors = useColors();
-    const statusColor = backendAvailable ? "#5ebc0bff" : colors.primary;
     const styles = useMemo(() => createStyles(colors), [colors]);
-    useEffect(() => {
-        //On regarde si le backend est disponible
-        const checkBackend = async () => {
-            try {
-                const response = await fetch(`${API_BASE_URL}/ping/`, {
-                    method: "HEAD"
-                });
-                if (response.ok) {
-                    console.log("Backend disponible");
-                } else {
-                    console.log("Backend indisponible");
-                    setBackendAvailable(false);
-                }
-            } catch (err) {
-                console.log("Backend indisponible", err);
-                setBackendAvailable(false);
-            }
-        };
-        checkBackend();
-    }, []);
     return (
-        <Page style={styles.container} scrollable={true}>
-            <PageHeader title="Application" returnTo="Profil"></PageHeader>
+        <Sheet
+            visible={true}
+            setVisible={() => router.back()}
+            sheetStyle={styles.sheetContent}
+        >
+            <Bold style={styles.sectionTitle}>À propos</Bold>
             {/* Information sur l'application */}
-            <View style={styles.responsiveContainer}>
-                <Bold style={styles.sectionTitle}>À propos</Bold>
-                <Text style={styles.paragraph}>
-                    <Text style={styles.important}>Studysen</Text> est une
-                    application créée par le club <Bold>Appen</Bold> du campus
-                    de Nantes de l&apos;école d&apos;ingénieur ISEN.
-                </Text>
-                <Text style={styles.paragraph}>
-                    L’objectif de cette application est de{" "}
-                    <Bold>rendre plus accessible</Bold> aux étudiants de l’ISEN
-                    certaines informations importantes du campus ainsi que de{" "}
-                    <Bold>créer du lien</Bold> entre étudiants.
-                </Text>
-                <Text style={styles.paragraph}>
-                    Notre projet est <Bold>open-source</Bold>, vous pouvez le
-                    retrouver sur{" "}
-                    <Link
-                        href={"https://github.com/appen-isen/studysen"}
-                        style={styles.link}
-                    >
-                        GitHub
-                    </Link>
-                </Text>
-            </View>
-            {/* Crédits */}
-            <View style={styles.responsiveContainer}>
-                <Bold style={styles.sectionTitle}>
-                    Derrière l&apos;application
-                </Bold>
-                <Text style={styles.subtitle}>DÉVELOPPEMENT</Text>
-                <View style={styles.nameContainer}>
-                    <Text style={styles.nameBadge}>Dorian DESMARS</Text>
-                    <Text style={styles.nameBadge}>Félix MARQUET</Text>
+            <Text style={styles.paragraph}>
+                <Text style={styles.important}>Studysen</Text> réunit votre
+                emploi du temps, vos notes et la vie des clubs, en un coup
+                d&apos;œil.
+            </Text>
+            <Text style={styles.paragraph}>
+                Elle est développée par des étudiants, pour les étudiants, au
+                sein du club <Bold>Appen</Bold>.
+            </Text>
+            <Text style={styles.paragraph}>
+                Appen est le club informatique de l&apos;Institut supérieur
+                d&apos;électronique et du numérique, à Nantes.
+            </Text>
+            <Text style={styles.paragraph}>
+                Projet <Bold>open-source</Bold> : le code est public sur{" "}
+                <Link
+                    href={"https://github.com/appen-isen/studysen"}
+                    style={styles.link}
+                >
+                    GitHub
+                </Link>
+                . Nous serons ravis d&apos;accueillir tout étudiant souhaitant
+                contribuer et faire vivre ce projet commun.
+            </Text>
+            {/* Bureau : les deux rôles sur une ligne, nom sous le titre */}
+            <Bold style={styles.sectionTitle}>Le bureau actuel</Bold>
+            <View style={styles.bureauRow}>
+                <View style={styles.bureauColumn}>
+                    <Text style={styles.subtitle}>Président</Text>
+                    <Text style={styles.bureauName}>Level Sony Dilane</Text>
                 </View>
-                <View style={styles.nameContainer}>
-                    <Text style={styles.nameBadge}>Titouan BRANGER</Text>
-                </View>
-                <Text style={styles.subtitle}>DESIGN & PROTOTYPE</Text>
-                <View style={styles.nameContainer}>
-                    <Text style={styles.nameBadge}>Titouan BRANGER</Text>
-                    <Text style={styles.nameBadge}>Dorian DESMARS</Text>
-                </View>
-                <View style={styles.nameContainer}>
-                    <Text style={styles.nameBadge}>Léonard SAVARY</Text>
+                <View style={styles.bureauColumn}>
+                    <Text style={styles.subtitle}>Vice-président</Text>
+                    <Text style={styles.bureauName}>Maxence ROY</Text>
                 </View>
             </View>
-            {/* Informations complémentaires */}
-            <View style={styles.responsiveContainer}>
-                <Bold style={styles.sectionTitle}>
-                    Informations complémentaires
-                </Bold>
-                <View style={styles.statusContainer}>
-                    <Text style={styles.subtitle}>
-                        CONNEXION EN LIGNE{" "}
-                        <View
-                            style={[
-                                styles.statusCircle,
-                                { backgroundColor: statusColor }
-                            ]}
-                        />
-                    </Text>
-                </View>
-                <Text style={styles.subtitle}>
-                    VERSION {nativeApplicationVersion}
-                </Text>
-                <Text style={styles.subtitle}>BUILD {nativeBuildVersion}</Text>
-                {updateId && (
-                    <Text style={styles.subtitle}>UPDATE {updateId}</Text>
-                )}
-            </View>
-        </Page>
+        </Sheet>
     );
 }
 
 const createStyles = (colors: ColorPalette) =>
     StyleSheet.create({
-        container: {
-            gap: 25
-        },
-        responsiveContainer: {
-            width: "100%",
-            alignSelf: "center",
-            maxWidth: getResponsiveMaxWidth()
+        sheetContent: {
+            paddingHorizontal: 20,
+            paddingBottom: 24,
+            gap: 4
         },
         //Sections
         sectionTitle: {
-            fontSize: 20,
-            letterSpacing: 0.5
+            ...textStyle("title"),
+            marginTop: 14
         },
         subtitle: {
-            color: colors.gray,
-            fontSize: 14,
-            marginTop: 15,
-            fontWeight: "bold"
+            ...textStyle("subtitle"),
+            color: colors.foreground,
+            marginTop: 16
         },
         //Style de texte
         paragraph: {
-            color: colors.black,
-            marginTop: 10
+            ...textStyle("body"),
+            color: colors.foreground,
+            marginTop: 10,
+            textAlign: "justify"
         },
         important: {
-            color: colors.primary,
-            fontWeight: "bold"
+            color: colors.foreground,
+            fontWeight: "700"
         },
         link: {
             color: colors.primary,
             fontWeight: "bold",
             textDecorationLine: "underline"
         },
-        nameContainer: {
+        // Bureau : les deux rôles sur une ligne, nom sous le titre
+        bureauRow: {
             flexDirection: "row",
-            gap: 10
+            gap: 16
         },
-        nameBadge: {
-            backgroundColor: colors.card,
-            borderWidth: 1,
-            borderColor: colors.border,
-            borderRadius: 8,
-            padding: 8,
-            marginTop: 10
+        bureauColumn: {
+            flex: 1
         },
-        statusContainer: {
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 8
-        },
-        statusCircle: {
-            width: 10,
-            height: 10,
-            borderRadius: 999
+        bureauName: {
+            ...textStyle("body"),
+            color: colors.foreground,
+            marginTop: 4
         }
     });
