@@ -1,11 +1,30 @@
 const { hairlineWidth } = require("nativewind/theme");
+// Source unique de la typographie (chargée via jiti par Tailwind si Node ne lit pas le TypeScript)
+const { typography } = require("./constants/tokens.ts");
+
+// text-caption, text-body, text-title... : taille, interlignage et espacement des lettres
+const fontSize = Object.fromEntries(
+    Object.entries(typography.variants).map(([name, v]) => [
+        name,
+        [
+            `${v.fontSize}px`,
+            { lineHeight: `${v.lineHeight}px`, letterSpacing: `${v.letterSpacing}px` }
+        ]
+    ])
+);
 
 const semanticColors = {
-    background: "hsl(var(--background))",
-    foreground: "hsl(var(--foreground))",
-    border: "hsl(var(--border))",
-    input: "hsl(var(--input))",
-    ring: "hsl(var(--ring))"
+    background: "rgb(var(--background))",
+    foreground: "rgb(var(--foreground))",
+    border: "rgb(var(--border))",
+    input: "rgb(var(--input))",
+    ring: "rgb(var(--ring))",
+    surface: "rgb(var(--surface))",
+    error: "rgb(var(--error))",
+    success: "rgb(var(--success))",
+    warning: "rgb(var(--warning))",
+    info: "rgb(var(--info))",
+    brand: "rgb(var(--brand))"
 };
 
 for (const name of [
@@ -18,8 +37,8 @@ for (const name of [
     "destructive"
 ]) {
     semanticColors[name] = {
-        DEFAULT: `hsl(var(--${name}))`,
-        foreground: `hsl(var(--${name}-foreground))`
+        DEFAULT: `rgb(var(--${name}))`,
+        foreground: `rgb(var(--${name}-foreground))`
     };
 }
 
@@ -27,10 +46,14 @@ for (const name of [
 module.exports = {
     darkMode: "class",
     content: ["./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}"],
+    // Classes construites dynamiquement par components/ui/text.tsx à partir des tokens
+    safelist: Object.keys(fontSize).map((name) => `text-${name}`),
     presets: [require("nativewind/preset")],
     theme: {
         extend: {
             colors: semanticColors,
+            fontFamily: { sans: [typography.fontFamily.sans] },
+            fontSize,
             borderWidth: { hairline: hairlineWidth() },
             borderRadius: {
                 lg: "var(--radius)",

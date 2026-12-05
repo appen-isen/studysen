@@ -4,34 +4,48 @@
 
 @layer base {
     :root {
-        --background: 240 24% 96%;
-        --foreground: 0 0% 8%;
-        --card: 0 0% 100%;
+        --background: 255 255 255;
+        --foreground: 15 20 25;
+        --surface: 247 249 249;
+        --primary: 15 20 25;
+        --primary-foreground: 255 255 255;
+        --muted-foreground: 83 100 113;
+        --border: 239 243 244;
+        --input: 124 138 150;
+        --error: 220 38 38;
+        --success: 21 128 61;
+        --warning: 180 83 9;
+        --info: 3 105 161;
+        --brand: 227 6 19;
+
+        --card: var(--surface);
         --card-foreground: var(--foreground);
-        --popover: var(--card);
+        --popover: var(--surface);
         --popover-foreground: var(--foreground);
-        --primary: 0 95% 63%;
-        --primary-foreground: 0 0% 8%;
-        --secondary: 0 84% 75%;
-        --secondary-foreground: 0 0% 8%;
-        --muted: 0 0% 91%;
-        --muted-foreground: 0 0% 31%;
-        --accent: var(--muted);
+        --secondary: var(--surface);
+        --secondary-foreground: var(--foreground);
+        --muted: var(--surface);
+        --accent: var(--surface);
         --accent-foreground: var(--foreground);
-        --destructive: 0 72% 45%;
-        --destructive-foreground: 0 0% 100%;
-        --border: 240 13% 91%;
-        --input: var(--border);
+        --destructive: var(--error);
+        --destructive-foreground: var(--background);
         --ring: var(--primary);
         --radius: 1rem;
     }
 
     .dark:root {
-        --background: 0 0% 7%;
-        --foreground: 0 0% 95%;
-        --card: 0 0% 12%;
-        --muted: 240 3% 18%;
-        --muted-foreground: 240 5% 79%;
-        --border: 240 3% 18%;
+        --background: 0 0 0;
+        --foreground: 231 233 234;
+        --surface: 22 24 28;
+        --primary: 239 243 244;
+        --primary-foreground: 15 20 25;
+        --muted-foreground: 139 152 165;
+        --border: 47 51 54;
+        --input: 83 100 113;
+        --error: 248 113 113;
+        --success: 74 222 128;
+        --warning: 251 191 36;
+        --info: 29 155 240;
+        --brand: 227 6 19;
     }
 }

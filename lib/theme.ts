@@ -1,38 +1,18 @@
-import { Dark, Light, type ColorPalette } from "@/constants/Colors";
+import { palettes, radius, type SemanticColors } from "@/constants/tokens";
 import {
     DarkTheme,
     DefaultTheme,
     type Theme
 } from "expo-router/react-navigation";
 
-function createTheme(colors: ColorPalette) {
-    return {
-        background: colors.background,
-        foreground: colors.black,
-        card: colors.card,
-        cardForeground: colors.black,
-        popover: colors.card,
-        popoverForeground: colors.black,
-        primary: colors.primary,
-        primaryForeground: Light.black,
-        secondary: colors.secondary,
-        secondaryForeground: Light.black,
-        muted: colors.light,
-        mutedForeground: colors.darkGray,
-        accent: colors.light,
-        accentForeground: colors.black,
-        destructive: "hsl(0 72% 45%)",
-        destructiveForeground: colors.white,
-        border: colors.border,
-        input: colors.border,
-        ring: colors.primary,
-        radius: "1rem"
-    };
+// Thème React Native Reusables : mêmes valeurs que les variables CSS de global.css
+function createTheme(colors: SemanticColors) {
+    return { ...colors, radius: `${radius.lg / 16}rem` };
 }
 
 export const THEME = {
-    light: createTheme(Light),
-    dark: createTheme(Dark)
+    light: createTheme(palettes.light),
+    dark: createTheme(palettes.dark)
 };
 
 function createNavigationTheme(base: Theme, colors: typeof THEME.light): Theme {
