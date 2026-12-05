@@ -27,7 +27,7 @@ const buttonVariants = cva(
           // Fond du thème et bordure fine dans les deux thèmes (pas d'aplat gris en sombre)
           'border-border bg-background active:bg-accent border',
           Platform.select({
-            web: 'hover:bg-accent dark:hover:bg-input/50',
+            web: 'hover:bg-accent',
           })
         ),
         secondary: cn(

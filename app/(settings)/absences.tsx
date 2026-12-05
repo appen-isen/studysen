@@ -137,7 +137,7 @@ export default function Absences() {
                     value={tab}
                     onValueChange={(value) => setTab(value as Tab)}
                 >
-                    <TabsList className="w-full dark:border dark:border-border dark:bg-transparent">
+                    <TabsList className="w-full">
                         <TabsTrigger value="absences" className="flex-1">
                             <Text>Absences</Text>
                         </TabsTrigger>
@@ -189,12 +189,13 @@ export default function Absences() {
                             size="lg"
                             onPress={() => justify()}
                             disabled={!session}
+                            accessibilityLabel="Déclarer une indisponibilité"
                         >
                             <Icon
                                 as={CalendarPlus}
                                 className="size-5 text-primary-foreground"
                             />
-                            <Text>Déclarer une indisponibilité</Text>
+                            <Text>Déclarer</Text>
                         </Button>
                         {loading ? (
                             <ListSkeleton />
