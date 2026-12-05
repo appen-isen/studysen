@@ -6,7 +6,7 @@
   <img alt="Studysen" src="assets/branding/logo-dark.svg" width="280">
 </picture>
 
-**L'application mobile des étudiants de l'ISEN — planning, notes et vie étudiante, synchronisées avec WebAurion.**
+**L'application mobile des étudiants de l'ISEN : planning, notes et vie étudiante dans la poche.**
 
 [![CI](https://github.com/appen-isen/studysen/actions/workflows/ci.yml/badge.svg)](https://github.com/appen-isen/studysen/actions/workflows/ci.yml)
 [![Expo SDK 58](https://img.shields.io/badge/Expo_SDK-58-000020?logo=expo&logoColor=white)](https://expo.dev)
@@ -21,11 +21,11 @@
 
 ## Fonctionnalités
 
-- **Connexion WebAurion** automatique — planning, notes par semestre, absences et indisponibilités
-- **Accueil intelligent** — cours en cours et à venir, posts et événements des clubs
-- **Mode hors ligne** — données sauvegardées en local, connexion instantanée
-- **Notifications** — rappels de cours et nouveaux posts de clubs
-- **Widgets** Android & iOS — cours du jour et prochain cours sur l'écran d'accueil
+- **Connexion automatique** : planning, notes par semestre, absences et indisponibilités
+- **Accueil intelligent** : cours en cours et à venir, posts et événements des clubs
+- **Mode hors ligne** : données sauvegardées en local, connexion instantanée
+- **Notifications** : rappels de cours et nouveaux posts de clubs
+- **Widgets** Android & iOS : cours du jour et prochain cours sur l'écran d'accueil
 - **Rapports de bugs** et demandes de fonctionnalités intégrés à l'app
 
 Les responsables communication des clubs gèrent leurs événements via l'espace dédié : [clubs.studysen.fr](https://clubs.studysen.fr).
@@ -61,10 +61,7 @@ npm start
 
 ## Contribution
 
-- `main` → production (stores) · `dev` → intégration
-- **Feature** : branche `feat/ma-feature` depuis `dev`, PR vers `dev`
-- **Hotfix** : branche `hotfix/mon-fix` depuis `main`, PR vers `main` puis back-merge vers `dev`
-- La CI vérifie lint, types (`tsc`) et joue les tests liés aux fichiers modifiés à chaque PR
+Voir [CONTRIBUTING.md](CONTRIBUTING.md) : flux Git (`main`/`dev`), conventions de commits et de code, et vérifications CI à chaque PR.
 
 ## Stack
 
@@ -73,5 +70,5 @@ npm start
 ---
 
 <div align="center">
-Développé par le club <a href="https://github.com/appen-isen">Appen</a> — ISEN Ouest · Licence <a href="LICENSE">Apache 2.0</a>
+Développé par le club <a href="https://github.com/appen-isen">Appen</a>, ISEN Ouest · Licence <a href="LICENSE">Apache 2.0</a>
 </div>
