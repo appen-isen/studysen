@@ -19,6 +19,7 @@ Merci de contribuer ! Ce guide décrit le flux de travail et les conventions du 
 
 - Messages courts et précis, en anglais, préfixés : `feat:`, `fix:`, `chore:`, `docs:`, `test:`, `ci:`
 - Commits atomiques : une étape logique par commit
+- Ces préfixes fixent la version de la prochaine release : `fix:` → patch, `feat:` → mineure, `feat!:` ou `BREAKING CHANGE:` → majeure. Ne modifie jamais les versions à la main : voir [docs/RELEASES.md](docs/RELEASES.md)
 - Après toute modification de `package.json`, lance `npm install` pour synchroniser `package-lock.json` (un lock désynchronisé casse `npm ci` en CI et sur EAS)
 
 ## Avant de pousser
