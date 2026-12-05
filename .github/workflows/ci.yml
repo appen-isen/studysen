@@ -5,6 +5,13 @@ on:
 
 permissions:
   contents: read
+  pull-requests: write
+  issues: write
+
+# Une seule exécution par pull request : les anciennes sont annulées
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   quality:
@@ -20,3 +27,91 @@ jobs:
       - run: npm run lint
       - run: npx --no-install expo customize tsconfig.json
       - run: npx --no-install tsc --noEmit
+
+  tests:
+    name: Jest (noyau + répertoires modifiés)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Historique complet : nécessaire au diff avec la branche de base
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Tests selon les fichiers modifiés
+        id: run
+        run: |
+          SELECTED=$(node scripts/ci-tests.js "origin/${{ github.base_ref }}...HEAD")
+          echo "selected=$SELECTED" >> "$GITHUB_OUTPUT"
+          if [ "$SELECTED" = "ALL" ]; then
+            npm run test:ci
+          else
+            npx --no-install jest --ci --runTestsByPath $SELECTED
+          fi
+
+      # Diagnostic : commentaire sur la PR (créé ou mis à jour) avec le
+      # résultat, les tests joués et un lien vers les logs du job
+      - name: Diagnostic dans la PR
+        if: always()
+        uses: actions/github-script@v8
+        env:
+          OUTCOME: ${{ steps.run.outcome }}
+          SELECTED: ${{ steps.run.outputs.selected }}
+        with:
+          # GITHUB_TOKEN intégré : commentaire signé github-actions[bot],
+          # token éphémère limité au repo (rien à configurer)
+          script: |
+            const outcome = process.env.OUTCOME;
+            const selected = (process.env.SELECTED || "").trim();
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const marker = "<!-- studysen-ci-tests -->";
+
+            const status =
+              outcome === "success" ? "✅ Tests réussis"
+              : outcome === "failure" ? "❌ Échec des tests"
+              : `⚠️ Tests ${outcome}`;
+
+            const scope =
+              selected === "ALL"
+                ? "Suite complète"
+                : `${selected.split(/\s+/).length} suite(s) : ${selected
+                      .split(/\s+/)
+                      .map((f) => `\`${f.replace("__tests__/", "")}\``)
+                      .join(", ")}`;
+
+            const body = [
+              marker,
+              `### ${status}`,
+              "",
+              scope,
+              "",
+              outcome === "failure"
+                ? `➡️ [Voir les diagnostics détaillés](${runUrl}) - la cause est dans les logs du job **Jest**.`
+                : `[Voir les diagnostics](${runUrl})`,
+            ].join("\n");
+
+            // Mise à jour du commentaire existant s'il y en a un
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+            });
+            const existing = comments.find((c) => c.body?.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                body,
+              });
+            }
