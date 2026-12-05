@@ -2,19 +2,26 @@ import {
     Modal,
     View,
     StyleSheet,
-    Image,
     TouchableWithoutFeedback,
     TouchableOpacity
 } from "react-native";
-import { Text } from "@/components/Texts";
-import { Button } from "@/components/Buttons";
+import { Text } from "@/components/ui/text";
+import { Button } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icon";
 import { ReactNode, useMemo } from "react";
-import Ionicons from "@expo/vector-icons/Ionicons";
+import {
+    Check,
+    CircleCheck,
+    CircleHelp,
+    CircleX,
+    type LucideIcon
+} from "lucide-react-native";
+import { cn } from "@/lib/utils";
 import { ColorPalette } from "@/constants/Colors";
 import useColors from "@/hooks/useColors";
 import { MaterialIcons } from "@expo/vector-icons";
 import { getResponsiveMaxWidth } from "@/utils/responsive";
-import type { ThemePreference } from "@/stores/settingsStore";
+import { dimensions, radius } from "@/constants/tokens";
 
 type ModalProps = {
     visible: boolean;
@@ -74,83 +81,93 @@ function ModalBase(props: ModalProps) {
     );
 }
 
+// Contenu commun des petites fenêtres : icône centrée en haut, titre
+// facultatif, puis message centré (pas d'icône calée dans un coin)
+function PopupMessage({
+    icon,
+    iconClassName,
+    title,
+    message
+}: {
+    icon: LucideIcon;
+    iconClassName?: string;
+    title?: string;
+    message: string;
+}) {
+    return (
+        <View className="w-full items-center gap-3">
+            <Icon as={icon} className={cn("size-9", iconClassName)} />
+            {!!title && (
+                <Text variant="subtitle" accessibilityRole="header">
+                    {title}
+                </Text>
+            )}
+            <Text variant="body" tone="muted" style={{ textAlign: "center" }}>
+                {message}
+            </Text>
+        </View>
+    );
+}
+
 // Modal d'erreur
 export function ErrorModal(props: PopupModalProps) {
-    const colors = useColors();
-    const styles = useMemo(() => createStyles(colors), [colors]);
     return (
         <ModalBase setVisible={props.setVisible} visible={props.visible}>
-            <Image
-                style={styles.modalImg}
-                source={require("@/assets/images/error.png")}
+            <PopupMessage
+                icon={CircleX}
+                iconClassName="text-destructive"
+                title="Erreur"
+                message={props.message}
             />
-            <Text style={styles.modalTitle}>Erreur</Text>
-            <Text style={styles.modalText}>{props.message}</Text>
-
-            <Button
-                onPress={() => props.setVisible(false)}
-                style={styles.modalButton}
-                textStyle={styles.modalButtonText}
-                title={"OK"}
-            />
+            <Button className="mt-6" onPress={() => props.setVisible(false)}>
+                <Text>OK</Text>
+            </Button>
         </ModalBase>
     );
 }
 
-// Modal de succès
+// Modal de succès (icône verte)
 export function SuccessModal(props: PopupModalProps) {
-    const colors = useColors();
-    const styles = useMemo(() => createStyles(colors), [colors]);
     return (
         <ModalBase setVisible={props.setVisible} visible={props.visible}>
-            <Image
-                style={styles.modalImg}
-                source={require("@/assets/images/success.png")}
+            <PopupMessage
+                icon={CircleCheck}
+                iconClassName="text-success"
+                title="Succès"
+                message={props.message}
             />
-            <Text style={styles.modalTitle}>Succès</Text>
-            <Text style={styles.modalText}>{props.message}</Text>
-
-            <Button
-                onPress={() => props.setVisible(false)}
-                style={styles.modalButton}
-                textStyle={styles.modalButtonText}
-                title={"OK"}
-            />
+            <Button className="mt-6" onPress={() => props.setVisible(false)}>
+                <Text>OK</Text>
+            </Button>
         </ModalBase>
     );
 }
 
-// Modal de confirmation
+// Modal de confirmation : icône au centre, la question, puis les deux choix
 export function ConfirmModal(props: PopupModalProps) {
-    const colors = useColors();
-    const styles = useMemo(() => createStyles(colors), [colors]);
     return (
         <ModalBase setVisible={props.setVisible} visible={props.visible}>
-            <Image
-                style={styles.modalImg}
-                source={require("@/assets/images/question.png")}
+            <PopupMessage
+                icon={CircleHelp}
+                iconClassName="text-foreground"
+                message={props.message}
             />
-            <Text style={styles.modalTitle}>Confirmation</Text>
-            <Text style={styles.modalText}>{props.message}</Text>
-
-            <View style={styles.buttonView}>
+            <View className="mt-6 w-full flex-row items-center justify-center gap-3">
+                <Button
+                    variant="outline"
+                    onPress={() => props.setVisible(false)}
+                >
+                    <Text>Annuler</Text>
+                </Button>
                 <Button
                     onPress={() => {
                         props.setVisible(false);
                         // Appel de la fonction de confirmation
                         props.onConfirm && props.onConfirm();
                     }}
-                    style={styles.modalButton}
-                    textStyle={styles.modalButtonText}
-                    title={"Confirmer"}
-                />
-                <Button
-                    onPress={() => props.setVisible(false)}
-                    style={styles.modalButton}
-                    bgColor="grey"
-                    textStyle={styles.modalButtonText}
-                    title={"Annuler"}
-                />
+                >
+                    <Text>Confirmer</Text>
+                </Button>
             </View>
         </ModalBase>
     );
@@ -172,7 +189,9 @@ export function Dropdown(props: DropdownProps) {
             modalBoxStyle={props.modalBoxStyle}
         >
             {props.title && (
-                <Text style={styles.optionListTitle}>{props.title}</Text>
+                <Text variant="title" className="mb-3 text-center">
+                    {props.title}
+                </Text>
             )}
             {/* Liste des options */}
             <View style={styles.optionList}>
@@ -199,87 +218,18 @@ export function Dropdown(props: DropdownProps) {
                                     />
                                 )}
                                 <Text
-                                    style={[
-                                        styles.optionLabel,
-                                        selected && styles.optionLabelSelected
-                                    ]}
+                                    variant={
+                                        selected ? "bodyBold" : "bodyMedium"
+                                    }
                                 >
                                     {item}
                                 </Text>
                             </View>
                             {selected && (
-                                <Ionicons
-                                    name="checkmark"
-                                    style={styles.optionCheck}
-                                />
-                            )}
-                        </TouchableOpacity>
-                    );
-                })}
-            </View>
-        </ModalBase>
-    );
-}
-
-// Options de la modale de thème
-const THEME_MODAL_OPTIONS: {
-    label: string;
-    value: ThemePreference;
-    icon: keyof typeof MaterialIcons.glyphMap;
-}[] = [
-    { label: "Auto", value: "system", icon: "brightness-auto" },
-    { label: "Clair", value: "light", icon: "light-mode" },
-    { label: "Sombre", value: "dark", icon: "dark-mode" }
-];
-
-// Modal de sélection du thème (Auto / Clair / Sombre)
-export function ThemeModal(props: {
-    visible: boolean;
-    setVisible: (visible: boolean) => void;
-    value: ThemePreference;
-    onSelect: (value: ThemePreference) => void;
-}) {
-    const colors = useColors();
-    const styles = useMemo(() => createStyles(colors), [colors]);
-    return (
-        <ModalBase setVisible={props.setVisible} visible={props.visible}>
-            <Text style={styles.optionListTitle}>Thème</Text>
-            <View style={styles.optionList}>
-                {THEME_MODAL_OPTIONS.map((option) => {
-                    const selected = option.value === props.value;
-                    return (
-                        <TouchableOpacity
-                            key={option.value}
-                            style={[
-                                styles.optionRow,
-                                selected && styles.optionRowSelected
-                            ]}
-                            onPress={() => {
-                                props.onSelect(option.value);
-                                props.setVisible(false);
-                            }}
-                        >
-                            <View style={styles.optionRowLeft}>
-                                <MaterialIcons
-                                    name={option.icon}
-                                    style={[
-                                        styles.optionIcon,
-                                        selected && styles.optionIconSelected
-                                    ]}
-                                />
-                                <Text
-                                    style={[
-                                        styles.optionLabel,
-                                        selected && styles.optionLabelSelected
-                                    ]}
-                                >
-                                    {option.label}
-                                </Text>
-                            </View>
-                            {selected && (
-                                <Ionicons
-                                    name="checkmark"
-                                    style={styles.optionCheck}
+                                <Icon
+                                    as={Check}
+                                    size={22}
+                                    className="text-foreground"
                                 />
                             )}
                         </TouchableOpacity>
@@ -299,53 +249,24 @@ const createStyles = (colors: ColorPalette) =>
             justifyContent: "center",
             alignItems: "center"
         },
+        // Boîte de dialogue : fond du thème, bordure fine, angles arrondis
         modalContent: {
             display: "flex",
             justifyContent: "center",
             alignItems: "center",
             width: "90%",
             maxWidth: getResponsiveMaxWidth(),
-            backgroundColor: colors.card,
-            borderRadius: 10,
-            elevation: 10,
-            padding: 10
+            backgroundColor: colors.background,
+            borderWidth: dimensions.borderWidth.thin,
+            borderColor: colors.border,
+            borderRadius: radius.lg,
+            padding: 24
         },
         modalBackground: {
             position: "absolute",
             inset: 0
         },
-        // Contenu des modales
-        modalTitle: { fontSize: 35, fontWeight: 600, textAlign: "center" },
-        modalText: {
-            fontSize: 20,
-            textAlign: "center",
-            marginTop: 10,
-            width: "90%"
-        },
-        modalButton: {
-            marginTop: 20
-        },
-        modalButtonText: { fontSize: 23 },
-        modalImg: {
-            width: 75,
-            height: 75,
-            marginBottom: 15
-        },
-        buttonView: {
-            display: "flex",
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-around",
-            width: "100%"
-        },
         // Liste d'options (modale de thème, sélecteur de campus, etc.)
-        optionListTitle: {
-            fontSize: 22,
-            fontWeight: 600,
-            textAlign: "center",
-            marginTop: 5,
-            marginBottom: 10
-        },
         optionList: {
             width: "100%"
         },
@@ -353,12 +274,12 @@ const createStyles = (colors: ColorPalette) =>
             flexDirection: "row",
             alignItems: "center",
             justifyContent: "space-between",
-            paddingVertical: 14,
+            minHeight: dimensions.touchTarget.ios + 4,
             paddingHorizontal: 12,
-            borderRadius: 12
+            borderRadius: radius.sm
         },
         optionRowSelected: {
-            backgroundColor: colors.hexWithOpacity(colors.primary, 0.1)
+            backgroundColor: colors.surface
         },
         optionRowLeft: {
             flexDirection: "row",
@@ -367,21 +288,9 @@ const createStyles = (colors: ColorPalette) =>
         },
         optionIcon: {
             fontSize: 22,
-            color: colors.darkGray
+            color: colors.muted
         },
         optionIconSelected: {
-            color: colors.primary
-        },
-        optionLabel: {
-            fontSize: 17,
-            fontWeight: 500
-        },
-        optionLabelSelected: {
-            color: colors.primary,
-            fontWeight: 600
-        },
-        optionCheck: {
-            color: colors.primary,
-            fontSize: 22
+            color: colors.foreground
         }
     });
