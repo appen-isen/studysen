@@ -1,0 +1,56 @@
+name: Release Please
+
+# Une version par release de production, pas une par commit 
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write # étiquettes autorelease: pending / tagged
+
+# Jamais deux exécutions en parallèle : la PR de release reste cohérente
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    name: Release Please
+    # les releases de production vivent sur le dépôt officiel, pas sur les forks
+    if: github.repository == 'appen-isen/studysen'
+    runs-on: ubuntu-latest
+    steps:
+      # Token de GitHub App (optionnel) : une PR ouverte avec GITHUB_TOKEN ne
+      # déclenche pas le workflow CI. Voir docs/RELEASES.md pour la configuration.
+      - name: Token de la GitHub App de release
+        id: app-token
+        if: vars.RELEASE_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+
+      - name: Release Please
+        id: release
+        uses: googleapis/release-please-action@v5
+        with:
+          token: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+      - name: Résumé de la release
+        if: steps.release.outputs.release_created == 'true'
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          TAG: ${{ steps.release.outputs.tag_name }}
+        run: |
+          {
+            echo "### Release $VERSION publiée (tag \`$TAG\`)"
+            echo ""
+            echo "Builds natifs et soumission aux stores : workflow EAS \`production.yml\`, déclenché par le tag"
+            echo "https://expo.dev/accounts/appen/projects/studysen/workflows"
+          } >> "$GITHUB_STEP_SUMMARY"

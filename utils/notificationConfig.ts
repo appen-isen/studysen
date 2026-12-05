@@ -1,10 +1,14 @@
 import useSettingsStore from "@/stores/settingsStore";
 import type * as NotificationsTypes from "expo-notifications";
 import { isRunningInExpoGo } from "expo";
-import { Linking, Platform } from "react-native";
+import { Platform } from "react-native";
 import { API_BASE_URL } from "@/utils/config";
 import Constants from "expo-constants";
 import { fetch } from "expo/fetch";
+import type { Absence } from "@/webAurion/utils/AbsenceUtils";
+import { canJustify, justificationReminders } from "@/utils/absences";
+import { GREETING_PREFIX, upcomingGreetings } from "@/utils/season";
+import { getFirstNameFromName } from "@/utils/account";
 
 const Notifications: typeof NotificationsTypes | null =
     Platform.OS === "web" || isRunningInExpoGo()
@@ -20,44 +24,21 @@ Notifications?.setNotificationHandler({
     })
 });
 
-// On demande la permission pour les notifications
-export const requestPermissions = async (openSettings = false) => {
-    //Notifications non supportées ici (web ou Expo Go)
-    if (!Notifications) {
-        return false;
-    }
+export const getNotificationPermission = async () => {
+    if (!Notifications) return "unsupported";
 
-    const status = await Notifications.getPermissionsAsync();
-    if (status.status !== "granted") {
-        const { status: newStatus } =
-            await Notifications.requestPermissionsAsync();
-        if (newStatus !== "granted") {
-            if (openSettings) {
-                //On ouvre les paramètres de l'OS pour les notifications
-                if (Platform.OS === "ios") {
-                    const bundleId =
-                        Constants?.expoConfig?.ios?.bundleIdentifier ?? "";
-                    return Linking.openURL(
-                        `App-Prefs:NOTIFICATIONS_ID&path=${bundleId}`
-                    );
-                }
+    const permission = await Notifications.getPermissionsAsync();
+    if (permission.granted) return "granted";
+    return permission.canAskAgain ? "requestable" : "blocked";
+};
 
-                const packageName =
-                    Constants?.expoConfig?.android?.package ?? "";
-                return Linking.sendIntent(
-                    "android.settings.APP_NOTIFICATION_SETTINGS",
-                    [
-                        {
-                            key: "android.provider.extra.APP_PACKAGE",
-                            value: packageName
-                        }
-                    ]
-                );
-            }
-            return false;
-        }
-    }
-    return true;
+export const requestPermissions = async (): Promise<boolean> => {
+    const permission = await getNotificationPermission();
+    if (permission === "granted") return true;
+    if (permission !== "requestable" || !Notifications) return false;
+
+    const result = await Notifications.requestPermissionsAsync();
+    return result.granted;
 };
 
 export const sendTestNotification = async () => {
@@ -66,6 +47,8 @@ export const sendTestNotification = async () => {
         return;
     }
     try {
+        if ((await getNotificationPermission()) !== "granted") return;
+
         // Configure notification channel for Android
         await Notifications.setNotificationChannelAsync("default", {
             name: "Studysen",
@@ -109,17 +92,32 @@ export const sendTestNotification = async () => {
     }
 };
 
-export const cancelAllScheduledNotifications = async () => {
+// Préfixe des rappels de justification (identifiants des notifications programmées)
+export const ABSENCE_REMINDER_PREFIX = "absence-reminder-";
+
+// Annule les rappels de cours (locaux et backend) ; les rappels de justification restent
+export const cancelCourseNotifications = async () => {
     //Notifications non supportées ici (web ou Expo Go)
     if (!Notifications) {
         return;
     }
-    console.log("Annulation de toutes les notifications planifiées");
     try {
-        // Suppression de toutes les notifications planifiées localement
-        await Notifications.cancelAllScheduledNotificationsAsync();
-        console.log(
-            "Toutes les notifications planifiées en local ont été annulées"
+        const scheduled =
+            await Notifications.getAllScheduledNotificationsAsync();
+        await Promise.all(
+            scheduled
+                // Rappels de justification et vœux de fêtes restent programmés
+                .filter(
+                    (request) =>
+                        !request.identifier.startsWith(
+                            ABSENCE_REMINDER_PREFIX
+                        ) && !request.identifier.startsWith(GREETING_PREFIX)
+                )
+                .map((request) =>
+                    Notifications.cancelScheduledNotificationAsync(
+                        request.identifier
+                    )
+                )
         );
         // Suppression des notifications planifiées sur le backend
         const token = await registerForPushNotificationsAsync();
@@ -146,18 +144,7 @@ export const registerForPushNotificationsAsync = async () => {
     }
 
     try {
-        const { status: existingStatus } =
-            await Notifications.getPermissionsAsync();
-
-        let finalStatus = existingStatus;
-        if (existingStatus !== "granted") {
-            const { status } = await Notifications.requestPermissionsAsync();
-            finalStatus = status;
-        }
-
-        if (finalStatus !== "granted") {
-            return;
-        }
+        if ((await getNotificationPermission()) !== "granted") return;
 
         const projectId =
             Constants?.expoConfig?.extra?.eas?.projectId ??
@@ -188,11 +175,15 @@ export const scheduleCourseNotification = async (
         return;
     }
     const { settings } = useSettingsStore.getState();
+    if (!settings.notificationsEnabled) return;
+
     // Date de notification
     const notificationTime = new Date(
         courseTime.getTime() -
             getDelayInMilliseconds(settings.notificationsDelay)
     );
+    if (notificationTime.getTime() <= Date.now()) return;
+
     const notifMessage = `Votre cours de ${courseName}${
         courseRoom ? " en " + courseRoom : ""
     } commence dans ${settings.notificationsDelay}.`;
@@ -272,7 +263,7 @@ export const registerDeviceForNotifications = async (campus_id: number) => {
                 }
             );
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            console.log("Appareil enregistré pour les notifications:", token);
+            console.log("Appareil enregistré pour les notifications");
         } catch (error) {
             console.error(
                 "Erreur lors de l'enregistrement de l'appareil pour les notifications:",
@@ -295,10 +286,7 @@ export const unregisterDeviceForNotifications = async () => {
                 { method: "DELETE" }
             );
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            console.log(
-                "Appareil désenregistré pour les notifications:",
-                token
-            );
+            console.log("Appareil désenregistré pour les notifications");
         } catch (error) {
             console.error(
                 "Erreur lors du désenregistrement de l'appareil pour les notifications:",
@@ -320,5 +308,171 @@ const getDelayInMilliseconds = (delay: string): number => {
             return 60 * 60 * 1000;
         default:
             return 15 * 60 * 1000;
+    }
+};
+
+// Adresse ouverte au toucher d'une notification (voir useNotificationRouting)
+export const NOTIFICATION_URL_KEY = "url";
+
+// « 3 déc. » : date courte d'une absence (aaaa-mm-jj)
+function shortDate(isoDate: string): string {
+    const [year, month, day] = isoDate.split("-").map(Number);
+    if (!year || !month || !day) return "";
+    return new Date(year, month - 1, day).toLocaleDateString("fr-FR", {
+        day: "numeric",
+        month: "short"
+    });
+}
+
+// Nouvelle absence relevée par l'ISEN : le toucher ouvre le formulaire de justification prérempli
+export const notifyNewAbsence = async (absence: Absence) => {
+    if (!Notifications) return;
+    if (!useSettingsStore.getState().settings.absenceNotifications) return;
+    if ((await getNotificationPermission()) !== "granted") return;
+
+    const what = absence.course || absence.discipline || "un cours";
+    const when = [
+        shortDate(absence.date),
+        absence.start && `à ${absence.start}`
+    ]
+        .filter(Boolean)
+        .join(" ");
+    const title =
+        absence.kind === "late" ? "Retard enregistré" : "Absence enregistrée";
+    try {
+        await Notifications.scheduleNotificationAsync({
+            content: {
+                title,
+                body: `${what}${when ? `, ${when}` : ""}. Touchez pour la justifier.`,
+                data: {
+                    [NOTIFICATION_URL_KEY]: `/justify?absence=${encodeURIComponent(absence.id)}`
+                }
+            },
+            trigger: null
+        });
+    } catch (error) {
+        console.error("Impossible d'afficher la notification d'absence", error);
+    }
+};
+
+// Écoute des touchers de notification (null sur le web et dans Expo Go)
+export const notificationsModule = Notifications;
+
+// Reprogramme les rappels de justification (48 h et 12 h avant la fin du délai de 72 h)
+// pour chaque absence encore à justifier ; annule ceux qui ne servent plus.
+// skipIds : absences déjà justifiées depuis l'app (en attente de validation ISEN).
+export const syncAbsenceReminders = async (
+    absences: Absence[],
+    skipIds: ReadonlySet<string> = new Set()
+) => {
+    if (!Notifications) return;
+    try {
+        const enabled =
+            useSettingsStore.getState().settings.absenceReminders &&
+            (await getNotificationPermission()) === "granted";
+        const wanted = new Map<
+            string,
+            { date: Date; title: string; body: string; url: string }
+        >();
+        if (enabled) {
+            for (const absence of absences) {
+                if (!canJustify(absence) || skipIds.has(absence.id)) continue;
+                const what = absence.course || absence.discipline || "un cours";
+                const day = shortDate(absence.date);
+                for (const { hoursLeft, date } of justificationReminders(
+                    absence
+                )) {
+                    wanted.set(
+                        `${ABSENCE_REMINDER_PREFIX}${absence.id}-${hoursLeft}`,
+                        {
+                            date,
+                            title: `Plus que ${hoursLeft} h pour justifier`,
+                            body: `Absence en ${what}${day ? ` du ${day}` : ""}. Touchez pour envoyer votre justificatif.`,
+                            url: `/justify?absence=${encodeURIComponent(absence.id)}`
+                        }
+                    );
+                }
+            }
+        }
+
+        const scheduled =
+            await Notifications.getAllScheduledNotificationsAsync();
+        await Promise.all(
+            scheduled
+                .filter(
+                    (request) =>
+                        request.identifier.startsWith(
+                            ABSENCE_REMINDER_PREFIX
+                        ) && !wanted.has(request.identifier)
+                )
+                .map((request) =>
+                    Notifications.cancelScheduledNotificationAsync(
+                        request.identifier
+                    )
+                )
+        );
+        // Même identifiant : la notification programmée est remplacée, jamais doublée
+        for (const [identifier, reminder] of wanted) {
+            await Notifications.scheduleNotificationAsync({
+                identifier,
+                content: {
+                    title: reminder.title,
+                    body: reminder.body,
+                    data: { [NOTIFICATION_URL_KEY]: reminder.url }
+                },
+                trigger: {
+                    type: Notifications.SchedulableTriggerInputTypes.DATE,
+                    date: reminder.date
+                }
+            });
+        }
+    } catch (error) {
+        console.error(
+            "Impossible de programmer les rappels de justification",
+            error
+        );
+    }
+};
+
+// Vœux de Noël (25 décembre, 9 h) et du Nouvel An (1er janvier, minuit),
+// programmés sur le téléphone : chaque utilisateur les reçoit, sans serveur.
+// Même identifiant chaque année : reprogrammer ne crée jamais de doublon.
+export const syncSeasonalGreetings = async () => {
+    if (!Notifications) return;
+    try {
+        const enabled =
+            useSettingsStore.getState().settings.seasonalGreetings &&
+            (await getNotificationPermission()) === "granted";
+        const { username } = useSettingsStore.getState().settings;
+        const wanted = enabled
+            ? upcomingGreetings(new Date(), getFirstNameFromName(username))
+            : [];
+        const scheduled =
+            await Notifications.getAllScheduledNotificationsAsync();
+        await Promise.all(
+            scheduled
+                .filter(
+                    (request) =>
+                        request.identifier.startsWith(GREETING_PREFIX) &&
+                        !wanted.some((g) => g.identifier === request.identifier)
+                )
+                .map((request) =>
+                    Notifications.cancelScheduledNotificationAsync(
+                        request.identifier
+                    )
+                )
+        );
+        for (const greeting of wanted) {
+            await Notifications.scheduleNotificationAsync({
+                identifier: greeting.identifier,
+                content: { title: greeting.title, body: greeting.body },
+                trigger: {
+                    type: Notifications.SchedulableTriggerInputTypes.DATE,
+                    date: greeting.date
+                }
+            });
+        }
+    } catch (error) {
+        console.error("Impossible de programmer les vœux de fêtes", error);
     }
 };

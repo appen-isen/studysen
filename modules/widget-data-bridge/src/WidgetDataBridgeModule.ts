@@ -1,4 +1,4 @@
-import { NativeModule, requireNativeModule } from "expo";
+import { NativeModule, requireOptionalNativeModule } from "expo";
 
 declare class WidgetDataBridgeModule extends NativeModule<{}> {
     // Écrit le snapshot JSON du planning dans le stockage partagé (App Group
@@ -8,4 +8,7 @@ declare class WidgetDataBridgeModule extends NativeModule<{}> {
     clearPlanningSnapshot(): void;
 }
 
-export default requireNativeModule<WidgetDataBridgeModule>("WidgetDataBridge");
+// Expo Go n'embarque pas le module natif des widgets.
+export default requireOptionalNativeModule<WidgetDataBridgeModule>(
+    "WidgetDataBridge"
+);

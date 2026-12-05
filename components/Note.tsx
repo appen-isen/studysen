@@ -5,8 +5,9 @@ import { Text } from "./Texts";
 import { truncateString } from "@/utils/planning";
 import { getSubjectName } from "@/utils/notes";
 import { ColorPalette } from "@/constants/Colors";
+import { radius, textStyle } from "@/constants/tokens";
 import useColors from "@/hooks/useColors";
-import { getColorFromNoteCode, getSubjectColor } from "@/utils/colors";
+import { getColorFromNoteCode } from "@/utils/colors";
 
 // Composant qui réprésente une note
 export function NoteElement(props: {
@@ -35,7 +36,7 @@ export function NoteElement(props: {
                 ></View>
                 {/* Nom de la matière */}
                 <Text style={styles.subjectText}>
-                    {truncateString(subjectName.toUpperCase(), 25)}
+                    {truncateString(subjectName, 28)}
                 </Text>
             </View>
             {/* Contenu de droite*/}
@@ -58,7 +59,7 @@ const createStyles = (colors: ColorPalette) =>
         container: {
             flexDirection: "row",
             width: "100%",
-            height: 45
+            minHeight: 48
         },
         titleBox: {
             width: "60%",
@@ -75,26 +76,28 @@ const createStyles = (colors: ColorPalette) =>
         },
         noteBar: {
             width: 4,
-            height: "70%",
-            borderRadius: 5
+            height: "60%",
+            borderRadius: radius.full
         },
         subjectText: {
-            fontSize: 13
+            ...textStyle("bodyMedium"),
+            flexShrink: 1
         },
         noteDate: {
-            fontSize: 12,
-            color: colors.gray
+            ...textStyle("caption"),
+            color: colors.muted
         },
+        // Valeur de la note dans une pilule
         noteValueBox: {
-            borderRadius: 5,
-            backgroundColor: colors.light,
+            borderRadius: radius.full,
+            backgroundColor: colors.surface,
             justifyContent: "center",
             alignItems: "center",
-            width: 50,
-            height: 30
+            minWidth: 52,
+            height: 30,
+            paddingHorizontal: 10
         },
         noteValue: {
-            fontSize: 15,
-            fontWeight: 600
+            ...textStyle("bodyBold")
         }
     });

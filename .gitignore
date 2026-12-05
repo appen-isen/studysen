@@ -29,11 +29,28 @@ yarn-error.*
 .DS_Store
 *.pem
 
-# local env files
-.env*.local
+# local env files (les exemples restent commités)
+.env
+.env.*
+!.env.example
+
+# tests / couverture
+coverage/
+
+# logs divers
+*.log
+
+# clés et secrets de publication (EAS / Play Store)
+credentials.json
+*.keystore
+
+# chemins SDK locaux Android
+local.properties
+**/local.properties
 
 # typescript
 *.tsbuildinfo
+.eslintcache
 
 # WebStorm
 .idea/
@@ -56,3 +73,11 @@ pnpm-lock.yaml
 **/android/.gradle/
 **/ios/build/
 **/ios/Pods/
+.expo
+.agents
+
+# État local des skills d'agent (le contenu .agents est déjà ignoré)
+skills-lock.json
+
+# Éditeurs locaux
+.vscode/

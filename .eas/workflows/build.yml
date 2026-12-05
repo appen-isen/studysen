@@ -1,0 +1,21 @@
+# Create development builds
+#
+# Builds Android and iOS (physical device) development builds.
+# Learn more: https://docs.expo.dev/develop/development-builds/introduction/
+#
+# Created by EAS CLI v28.1.1
+
+name: Create development builds
+jobs:
+    android_development_build:
+        name: Build Android
+        type: build
+        params:
+            platform: android
+            profile: development
+    ios_device_development_build:
+        name: Build iOS device
+        type: build
+        params:
+            platform: ios
+            profile: development

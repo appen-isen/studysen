@@ -4,15 +4,25 @@ import useSettingsStore, { campusToId } from "@/stores/settingsStore";
 import { useSyncStore } from "@/stores/syncStore";
 import { useNotesStore, usePlanningStore } from "@/stores/webaurionStore";
 import { usePostsStore } from "@/stores/clubsStore";
+import useProfileStore from "@/stores/profileStore";
+import useAbsencesStore from "@/stores/absencesStore";
 import {
     sendUnknownNotesTelemetry,
     sendUnknownPlanningSubjectsTelemetry
 } from "@/utils/colors";
 import {
-    cancelAllScheduledNotifications,
+    cancelCourseNotifications,
+    getNotificationPermission,
+    notifyNewAbsence,
+    syncAbsenceReminders,
+    syncSeasonalGreetings,
     scheduleCourseNotification
 } from "@/utils/notificationConfig";
 import { mergePlanning } from "@/utils/planning";
+import {
+    getStudentProfile,
+    profileFromRegistrations
+} from "@/utils/studentProfile";
 import { API_BASE_URL } from "@/utils/config";
 import Session from "@/webAurion/api/Session";
 import { getScheduleDates } from "@/webAurion/utils/PlanningUtils";
@@ -56,7 +66,6 @@ export async function syncData(
     console.log("Début de la synchronisation");
     try {
         const { session } = useSessionStore.getState();
-        const { settings } = useSettingsStore.getState();
         const { setSyncStatus, syncStatus } = useSyncStore.getState();
 
         // Ne pas écraser le badge d'erreur si on est en retry après erreur
@@ -65,70 +74,205 @@ export async function syncData(
         }
 
         // Si pas de session, on tente une connexion automatique
-        if ((!session || forceRelogin) && !(await autoLogin())) {
-            setSyncStatus("error");
-            scheduleRetryIfNeeded(weekOffset);
-            return;
+        if (!session || forceRelogin) {
+            const login = await autoLogin();
+            if (login === "refused") {
+                // Identifiants refusés par l'ISEN : pas de nouvelle tentative automatique,
+                // des échecs répétés peuvent bloquer temporairement le compte
+                setSyncStatus("error");
+                stopAutoSync();
+                return;
+            }
+            if (login === "failed") {
+                setSyncStatus("error");
+                scheduleRetryIfNeeded(weekOffset);
+                return;
+            }
         }
 
-        // Mise à jour des notes
+        // Planning d'abord : c'est ce que l'accueil affiche
+        const currentWeekPlanning = await updatePlanning(weekOffset);
+
+        // Puis les notes
         await updateNotes();
 
-        // Puis mise à jour du planning
-        const currentWeekPlanning = await updatePlanning(weekOffset);
+        // Photo et email du profil (au plus une fois par jour)
+        await updateProfileIfStale();
+
+        // Nouvelles absences (au plus toutes les 30 minutes) : notification si besoin
+        await updateAbsences();
 
         // Mise à jour des posts (vérifier s'il y a de nouveaux posts)
         checkForNewPosts();
 
         if (currentWeekPlanning) {
-            // On planifie les notifications pour les cours
-            cancelAllScheduledNotifications().then(() => {
-                if (settings.notificationsEnabled) {
-                    const now = new Date();
-                    currentWeekPlanning.forEach((event) => {
-                        if (
-                            event.className !== "CONGES" &&
-                            new Date(event.start) > now
-                        ) {
-                            scheduleCourseNotification(
-                                event.title || event.subject,
-                                event.room,
-                                new Date(event.start)
-                            );
-                        }
-                    });
-                }
-            });
+            await refreshCourseNotifications(currentWeekPlanning);
         }
+
+        // Vœux de fin d'année (programmés une fois, sans doublon)
+        await syncSeasonalGreetings();
     } finally {
         isSyncInProgress = false;
     }
 }
 
-// Tente une connexion automatique avec les identifiants stockés
-// Retourne un booléen indiquant si la connexion a réussi
-async function autoLogin(): Promise<boolean> {
+// Sérialise les changements de rappels entre les réglages et la synchronisation.
+let courseNotificationUpdate = Promise.resolve();
+
+export function refreshCourseNotifications(
+    planning = usePlanningStore.getState().planning,
+    cancelWhenDisabled = false
+): Promise<void> {
+    courseNotificationUpdate = courseNotificationUpdate
+        .then(async () => {
+            if (!useSettingsStore.getState().settings.notificationsEnabled) {
+                if (cancelWhenDisabled) await cancelCourseNotifications();
+                return;
+            }
+            if ((await getNotificationPermission()) !== "granted") return;
+
+            await cancelCourseNotifications();
+            for (const event of planning) {
+                if (event.className === "CONGES") continue;
+                await scheduleCourseNotification(
+                    event.title || event.subject,
+                    event.room,
+                    new Date(event.start)
+                );
+            }
+        })
+        .catch((error) => {
+            console.error(
+                "Impossible de mettre à jour les rappels de cours",
+                error
+            );
+        });
+
+    return courseNotificationUpdate;
+}
+
+// Absences : la page coûte trois requêtes, on la relit au plus toutes les 30 minutes
+const ABSENCES_REFRESH_MS = 30 * 60 * 1000;
+
+// Relit les absences et la dernière indisponibilité ; notifie les absences nouvelles.
+// force : relecture immédiate (ouverture de la page, tirer pour rafraîchir).
+// Renvoie false si WebAurion n'a pas pu être lu.
+export async function updateAbsences(force = false): Promise<boolean> {
+    const { session } = useSessionStore.getState();
+    if (!session) return false;
+    const { lastFetched } = useAbsencesStore.getState();
+    if (
+        !force &&
+        lastFetched &&
+        Date.now() - lastFetched < ABSENCES_REFRESH_MS
+    ) {
+        return true;
+    }
+    try {
+        // Relecture demandée par l'utilisateur : passe devant la synchro de fond
+        const { report, unavailability } = await session.fetchAbsencesOverview({
+            urgent: force
+        });
+        const store = useAbsencesStore.getState();
+        const fresh = store.applyReport(report);
+        if (unavailability !== undefined)
+            store.setUnavailability(unavailability);
+        // Une absence déjà justifiée n'appelle aucune action
+        for (const absence of fresh) {
+            if (absence.kind !== "justified") await notifyNewAbsence(absence);
+        }
+        await refreshAbsenceReminders();
+        return true;
+    } catch (error) {
+        // Secondaire : n'interrompt pas la synchronisation
+        console.warn("Failed to update absences:", error);
+        return false;
+    }
+}
+
+// Rappels de justification à partir des absences connues (après une synchro,
+// un envoi de justificatif ou un changement de réglage)
+export function refreshAbsenceReminders(): Promise<void> {
+    const { report, submittedIds } = useAbsencesStore.getState();
+    return syncAbsenceReminders(report?.absences ?? [], new Set(submittedIds));
+}
+
+// Photo et email WebAurion : rafraîchis au plus une fois par jour (pages lourdes)
+const PROFILE_REFRESH_MS = 24 * 60 * 60 * 1000;
+
+export async function updateProfileIfStale() {
+    const { session } = useSessionStore.getState();
+    if (!session) return;
+    const { photo, promo, gender, updatedAt } = useProfileStore.getState();
+    // Civilité jamais cherchée (profil lu avant son ajout) : relecture immédiate
+    if (
+        photo &&
+        promo !== undefined &&
+        gender !== undefined &&
+        updatedAt &&
+        Date.now() - updatedAt < PROFILE_REFRESH_MS
+    ) {
+        return;
+    }
+    try {
+        const info = await session.fetchPersonalInfo();
+        // Promo et campus officiels : les inscriptions PROMOTION de l'année.
+        // La promo déduite du planning / des notes départage quand l'étudiant
+        // est inscrit dans plusieurs promotions (scolaire + apprentissage).
+        // La page des inscriptions peut être absente selon le compte :
+        // son échec ne doit pas faire perdre photo et email
+        const registrations = await session
+            .fetchRegistrations()
+            .catch(() => []);
+        const promoProfile = profileFromRegistrations(
+            registrations,
+            getStudentProfile(
+                usePlanningStore.getState().planning,
+                useNotesStore.getState().notes
+            )
+        );
+        useProfileStore.getState().setProfile({
+            ...info,
+            // "" marque « cherché mais rien trouvé » pour ne pas
+            // re-scraper la page à chaque synchronisation
+            promo: promoProfile?.promo ?? "",
+            campus: promoProfile?.campus,
+            schoolYear: promoProfile?.schoolYear
+        });
+    } catch (error) {
+        // Le profil est secondaire : on n'interrompt pas la synchronisation
+        console.warn("Failed to update profile:", error);
+    }
+}
+
+// Tente une connexion automatique avec les identifiants stockés.
+// "refused" : l'ISEN refuse les identifiants ; "failed" : réseau ou page inattendue.
+export async function autoLogin(): Promise<"success" | "refused" | "failed"> {
     const { setSession } = useSessionStore.getState();
     const { setSettings } = useSettingsStore.getState();
     //On récupère les identifiants stockés dans le secure store
     const storedUsername = await getSecureStoreItem("username");
     const storedPassword = await getSecureStoreItem("password");
-    if (storedUsername && storedPassword) {
-        const session = new Session();
-        try {
-            await session.login(storedUsername, storedPassword);
-            //On sauvegarde la session dans le store
-            setSession(session);
-            //On sauvegarde le nom d'utilisateur dans les paramètres
-            setSettings("username", session.getUsername());
-            return true;
-        } catch (err) {
-            //Erreur de connexion (on est probablement hors ligne)
-            console.log("Offline mode enabled!");
-            console.error(err);
+    if (!storedUsername || !storedPassword) return "failed";
+
+    const session = new Session();
+    try {
+        // Identifiants refusés : pas de session (sinon la synchro échoue en boucle)
+        if (!(await session.login(storedUsername, storedPassword))) {
+            console.warn("Automatic login refused by ISEN");
+            return "refused";
         }
+        //On sauvegarde la session dans le store
+        setSession(session);
+        //On sauvegarde le nom d'utilisateur dans les paramètres
+        setSettings("username", session.getUsername());
+        return "success";
+    } catch (err) {
+        //Erreur de connexion (on est probablement hors ligne)
+        console.log("Offline mode enabled!");
+        console.error(err);
+        return "failed";
     }
-    return false;
 }
 
 // Met à jour les notes depuis WebAurion
@@ -212,13 +356,14 @@ export async function updatePlanning(
 // Vérifie s'il y a de nouveaux posts disponibles
 async function checkForNewPosts() {
     try {
+        // Dernier post du campus (la route /posts/last/id n'existe plus côté serveur : 404)
         const response = await fetch(
-            `${API_BASE_URL}/posts/last/id?campus=${campusToId(
+            `${API_BASE_URL}/posts/last?offset=0&campus=${campusToId(
                 useSettingsStore.getState().settings.campus
             )}`
         );
         if (!response.ok) {
-            console.error("Failed to fetch latest post ID");
+            console.warn("Failed to fetch latest post", response.status);
             return;
         }
 
@@ -239,11 +384,13 @@ async function checkForNewPosts() {
 }
 
 // Démarre la synchronisation périodique
-export function startAutoSync() {
+// sessionReady : la session vient d'être ouverte (écran de connexion), inutile de
+// se reconnecter une seconde fois avant la première synchro.
+export function startAutoSync({ sessionReady = false } = {}) {
     if (syncIntervalId) return;
     // Première synchro immédiate
     useSyncStore.getState().clearAlreadySyncedPlanning();
-    syncData(0, true);
+    syncData(0, !sessionReady);
     syncIntervalId = setInterval(() => {
         syncData();
     }, SYNC_INTERVAL_MS);

@@ -1,10 +1,11 @@
-import { JSX, useEffect, useMemo, useRef, useState } from "react";
+import { JSX, useEffect, useMemo, useState } from "react";
 import {
     ButtonProps,
     Pressable,
     StyleSheet,
     ActivityIndicator,
     Animated,
+    useAnimatedValue,
     GestureResponderEvent,
     StyleProp,
     ViewStyle,
@@ -16,6 +17,7 @@ import {
 import { Text } from "@/components/Texts";
 import { ColorPalette } from "@/constants/Colors";
 import useColors from "@/hooks/useColors";
+import { dimensions, radius, textStyle } from "@/constants/tokens";
 import { Switch, SwitchProps } from "react-native-paper";
 import { MaterialIcons } from "@expo/vector-icons";
 interface StyledButtonProps {
@@ -54,11 +56,21 @@ export const Button: React.FC<ButtonProps & StyledButtonProps> = ({
             {/* Contenu JSX ou texte */}
             {JSX && JSX}
             {!JSX && isLoading && (
-                <ActivityIndicator animating={true} color="white" size={25} />
+                <ActivityIndicator
+                    animating={true}
+                    color={bgColor ? colors.white : colors.primaryForeground}
+                    size={25}
+                />
             )}
             {/* Si le bouton n'a pas de composant custom et ne charge pas alors on affiche le texte*/}
             {!JSX && !isLoading && (
-                <Text style={{ ...styles.buttonText, ...textStyle }}>
+                <Text
+                    style={[
+                        styles.buttonText,
+                        bgColor && { color: colors.white },
+                        textStyle
+                    ]}
+                >
                     {title}
                 </Text>
             )}
@@ -82,7 +94,7 @@ export const AnimatedPressable: React.FC<AnimatedPressableProps> = ({
     scale = 0.8,
     ...rest // Capture any additional Pressable props
 }) => {
-    const scaleAnim = useRef(new Animated.Value(1)).current;
+    const scaleAnim = useAnimatedValue(1);
 
     const handlePressIn = () => {
         Animated.spring(scaleAnim, {
@@ -118,20 +130,19 @@ interface ToggleProps {
 
 export function Toggle(props: ToggleProps) {
     const colors = useColors();
-    const toggleStyles = useMemo(() => createToggleStyles(colors), [colors]);
     return (
         <AnimatedPressable
-            style={toggleStyles.container}
+            // Icône seule comme les flèches de navigation : la cible tactile
+            // reste à 44 pt et le libellé sert à l'accessibilité
+            style={{ padding: 10 }}
             onPress={() => props.setState(props.state)}
             scale={0.95}
+            accessibilityLabel={props.stateList[props.state].label}
         >
-            <Text style={toggleStyles.label}>
-                {props.stateList[props.state].label}
-            </Text>
             <MaterialIcons
                 name={props.stateList[props.state].icon}
                 size={24}
-                color={colors.primary}
+                color={colors.foreground}
             />
         </AnimatedPressable>
     );
@@ -154,12 +165,13 @@ export const MultiToggle = ({
     const [dimensions, setDimensions] = useState<
         { width: number; left: number }[]
     >([]);
-    const animatedLeft = useRef(new Animated.Value(0)).current;
-    const animatedWidth = useRef(new Animated.Value(0)).current;
+    const animatedLeft = useAnimatedValue(0);
+    const animatedWidth = useAnimatedValue(0);
 
     useEffect(() => {
-        if (dimensions.length === options.length) {
-            const { width, left } = dimensions[selectedIndex];
+        const selectedDimensions = dimensions[selectedIndex];
+        if (dimensions.length === options.length && selectedDimensions) {
+            const { width, left } = selectedDimensions;
             // Animation de la largeur et de la position du slider
             Animated.parallel([
                 Animated.spring(animatedLeft, {
@@ -172,7 +184,13 @@ export const MultiToggle = ({
                 })
             ]).start();
         }
-    }, [selectedIndex, dimensions]);
+    }, [
+        selectedIndex,
+        dimensions,
+        options.length,
+        animatedLeft,
+        animatedWidth
+    ]);
 
     // Dimension de chaque option
     const handleOptionLayout = (index: number, event: LayoutChangeEvent) => {
@@ -240,79 +258,57 @@ export const ISENSwitch: React.FC<SwitchProps> = (props) => {
 
 const createStyles = (colors: ColorPalette) =>
     StyleSheet.create({
+        // Bouton principal : pilule monochrome, 48 pt (cible tactile)
         button: {
             justifyContent: "center",
             alignItems: "center",
-            paddingInline: 20,
+            minHeight: dimensions.controlHeight.md + 4,
+            paddingInline: 24,
             paddingBlock: 10,
-            borderRadius: 10,
+            borderRadius: radius.full,
             backgroundColor: colors.primary
         },
         pressedButton: {
-            backgroundColor: colors.secondary
+            opacity: 0.85
         },
         buttonText: {
-            fontSize: 18,
-            fontWeight: "bold",
-            letterSpacing: 0.25,
-            color: colors.white,
+            ...textStyle("subtitle"),
+            color: colors.primaryForeground,
             textAlign: "center"
         },
         buttonIssueText: {
-            fontSize: 20,
-            fontWeight: "bold",
-            letterSpacing: 0.25,
-            color: colors.white,
+            ...textStyle("title"),
+            color: colors.primaryForeground,
             textAlign: "center"
         }
     });
 
-const createToggleStyles = (colors: ColorPalette) =>
-    StyleSheet.create({
-        container: {
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 5,
-            paddingHorizontal: 15,
-            paddingVertical: 8,
-            backgroundColor: colors.card,
-            borderWidth: 1,
-            borderColor: colors.border,
-            borderRadius: 30
-        },
-        label: {
-            fontSize: 14,
-            fontWeight: 600
-        }
-    });
-
-// Styles pour le MultiToggle
+// Styles pour le MultiToggle : segment sélectionné en pilule pleine (couleur primaire)
 const createMToggleStyles = (colors: ColorPalette) =>
     StyleSheet.create({
         container: {
-            backgroundColor: colors.card,
-            borderWidth: 1,
+            backgroundColor: colors.surface,
+            borderWidth: dimensions.borderWidth.thin,
             borderColor: colors.border,
-            borderRadius: 30,
+            borderRadius: radius.full,
             position: "relative",
             alignSelf: "center",
-            paddingHorizontal: 5,
+            paddingHorizontal: 4,
             flexDirection: "row"
         },
         slider: {
             position: "absolute",
-            backgroundColor: colors.contrast,
-            borderRadius: 30,
+            backgroundColor: colors.primary,
+            borderRadius: radius.full,
             height: "80%",
             top: "10%"
         },
         optionText: {
-            fontSize: 14,
-            fontWeight: "600",
-            color: colors.black,
+            ...textStyle("label"),
+            color: colors.foreground,
             paddingVertical: 12
         },
         optionTextSelected: {
-            color: colors.white
+            color: colors.primaryForeground
         }
     });
