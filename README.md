@@ -1,164 +1,77 @@
-# Studysen
+<div align="center">
 
-Studysen est un projet d'application mobile développé en React Native avec Expo et TypeScript par le club Appen. L'objectif de ce projet est de fournir une expérience mobile intuitive pour les étudiants.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/branding/logo-light.svg">
+  <source media="(prefers-color-scheme: light)" srcset="assets/branding/logo-dark.svg">
+  <img alt="Studysen" src="assets/branding/logo-dark.svg" width="280">
+</picture>
 
-## 📲 Télécharger l'application
+**L'application mobile des étudiants de l'ISEN — planning, notes et vie étudiante, synchronisées avec WebAurion.**
 
-<a href="https://apps.apple.com/us/app/studysen/id6753770477" target="_blank" rel="noopener noreferrer">
-    <img alt="Télécharger sur l'App Store" width="200px" src="https://tools.applemediaservices.com/api/badges/download-on-the-app-store/black/fr-fr?releaseDate=1727654400">
-</a>
-<br>
-<a href="https://play.google.com/store/apps/details?id=fr.appen.studysen" target="_blank" rel="noopener noreferrer">
-    <img alt="Disponible sur Google Play" width="200px" src="https://play.google.com/intl/en_us/badges/static/images/badges/fr_badge_web_generic.png">
-</a>
+[![CI](https://github.com/appen-isen/studysen/actions/workflows/ci.yml/badge.svg)](https://github.com/appen-isen/studysen/actions/workflows/ci.yml)
+[![Expo SDK 58](https://img.shields.io/badge/Expo_SDK-58-000020?logo=expo&logoColor=white)](https://expo.dev)
+[![React Native 0.88](https://img.shields.io/badge/React_Native-0.88-61DAFB?logo=react&logoColor=white)](https://reactnative.dev)
+[![TypeScript](https://img.shields.io/badge/TypeScript-6.0-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
+[![License](https://img.shields.io/badge/Licence-Apache_2.0-blue)](LICENSE)
 
-## 🎯 Fonctionnalités
+<a href="https://apps.apple.com/us/app/studysen/id6753770477"><img alt="Télécharger sur l'App Store" height="50" src="https://tools.applemediaservices.com/api/badges/download-on-the-app-store/black/fr-fr?releaseDate=1727654400"></a>
+<a href="https://play.google.com/store/apps/details?id=fr.appen.studysen"><img alt="Disponible sur Google Play" height="50" src="https://play.google.com/intl/en_us/badges/static/images/badges/fr_badge_web_generic.png"></a>
 
-- Authentification automatique avec compte WebAurion
-- Emploi du temps WebAurion
-- Notes WebAurion par semestre avec moyenne générale
-- Affichage du cours actuel et à venir sur la page d'accueil
-- Sauvegarde du planning et des notes en local - Mode hors ligne et connexion instantanée
-- Posts et événements des clubs pour la vie étudiante
-- Notifications rappels de cours et pour les nouveaux posts de clubs
-- Demande de nouvelles fonctionnalités et rapports de bugs directement depuis l'application
+</div>
 
-## Espace Clubs (Communication)
+## Fonctionnalités
 
-Les responsables communication des clubs peuvent gérer leurs événements et leurs posts depuis l'espace dédié:
+- **Connexion WebAurion** automatique — planning, notes par semestre, absences et indisponibilités
+- **Accueil intelligent** — cours en cours et à venir, posts et événements des clubs
+- **Mode hors ligne** — données sauvegardées en local, connexion instantanée
+- **Notifications** — rappels de cours et nouveaux posts de clubs
+- **Widgets** Android & iOS — cours du jour et prochain cours sur l'écran d'accueil
+- **Rapports de bugs** et demandes de fonctionnalités intégrés à l'app
 
-- https://clubs.studysen.fr
+Les responsables communication des clubs gèrent leurs événements via l'espace dédié : [clubs.studysen.fr](https://clubs.studysen.fr).
 
-Note: lorsqu'un club est créé, une demande de validation nous est automatiquement envoyée pour confirmer le club avant publication.
+## Démarrage rapide
 
-## 🚀 Installation et configuration
-
-### Prérequis
-
-- Node.js (>= 16.x recommandé)
-- Git
-
-### Étapes d'installation
-
-1. Clonez le dépôt :
-    ```bash
-    git clone https://github.com/appen-isen/studysen.git
-    cd studysen
-    ```
-2. Installez les dépendances :
-    ```bash
-    npm install
-    ```
-3. Build de l'application en mode développement:
-    ```bash
-    npm run build-dev
-    ```
-4. Installer l'application (development build) sur votre smartphone.
-5. Lancer l'application en mode développement :
-    ```bash
-    npm start
-    ```
-Scannez le QR code affiché dans le terminal sur votre smartphone pour tester l'application.
-
-## Backend
-
-Le backend de l'application permet de gérer la partie vie étudiante (posts, événements, etc.) et est développé en Express.js. Il est facilement déployable en utilisant Docker. Le code source du backend est disponible dans le dépôt [studysen-backend](https://github.com/appen-isen/studysen-backend)
-
-## 🤝 Contribution
-
-Flux Git:
-
-- **Branches principales:**
-    - main: production (version publiée sur les stores)
-    - dev: intégration (développement en cours)
-- **Features:** partez de dev, nommez `feat/ma-feature`, puis Pull Request vers dev.
-- **Hotfixes:** partez de main, nommez `hotfix/mon-correctif`, puis Pull Request vers main et back-merge vers dev.
-
-Exemples de commandes:
+**Prérequis** : Node.js ≥ 20, Git, un compte Expo et [`eas-cli`](https://docs.expo.dev/build/setup/) (`npm i -g eas-cli`).
 
 ```bash
-# Nouvelle fonctionnalité
-git checkout dev
-git pull
-git checkout -b feat/ma-feature
-# ... commits ...
-git push -u origin feat/ma-feature
-# Ouvrir une PR vers dev
+# 1. Cloner et installer
+git clone https://github.com/appen-isen/studysen.git
+cd studysen && npm install
 
-# Correctif urgent en prod (hotfix)
-git checkout main
-git pull
-git checkout -b hotfix/bug-critique
-# ... commits ...
-git push -u origin hotfix/bug-critique
-# Ouvrir une PR vers main, puis merger main -> dev
+# 2. Créer le development build (une seule fois par appareil)
+eas build --platform android --profile development   # ou ios
+
+# 3. Installer le build sur l'appareil, puis lancer Metro
+npm start
+# → scanner le QR code avec l'app Studysen installée
 ```
 
-## 🛠️ Build de l'application
+## Commandes
 
-Pour constuire l'application (obtenir un exécutable Android/iOS), vous pouvez utiliser la démarche suivante:
+| Commande | Rôle |
+|---|---|
+| `npm start` | Serveur de dev Expo (Metro) |
+| `npm run android` / `npm run ios` | Build & lancement natif local |
+| `npm run test:ci` | Suite de tests Jest |
+| `npm run lint` | ESLint |
+| `npm run pretty` | Formatage Prettier |
+| `npm run build-dev` / `build-preview` / `build-prod` | Builds EAS (dev, preview, production) |
+| `npm run update-preview` / `update-production` | Mise à jour OTA (EAS Update) |
 
-1. Installer les service EAS
+## Contribution
 
-    ```bash
-    npm install --global eas-cli
-    ```
+- `main` → production (stores) · `dev` → intégration
+- **Feature** : branche `feat/ma-feature` depuis `dev`, PR vers `dev`
+- **Hotfix** : branche `hotfix/mon-fix` depuis `main`, PR vers `main` puis back-merge vers `dev`
+- La CI vérifie lint, types (`tsc`) et joue les tests liés aux fichiers modifiés à chaque PR
 
-2. Connectez-vous à votre compte Expo (il doit faire parti de l'organisation Appen)
+## Stack
 
-    ```bash
-    eas login
-    ```
+[React Native](https://reactnative.dev) · [Expo](https://expo.dev) · [TypeScript](https://www.typescriptlang.org) · [NativeWind](https://www.nativewind.dev) · [Zustand](https://github.com/pmndrs/zustand) · [Jest](https://jestjs.io) · Backend vie étudiante : [studysen-backend](https://github.com/appen-isen/studysen-backend) (Express + Docker)
 
-3. Construire l'application
-    - En mode 'preview':
+---
 
-        ```bash
-        eas build --platform all --profile preview
-        ```
-
-    - En mode 'production':
-
-        ```bash
-        eas build --platform all --profile production
-        ```
-
-4. Faire une mise à jour rapide (quickfix)
-
-    ```bash
-    eas update --channel preview --message "[message]"
-    ```
-
-    ou
-
-    ```bash
-    eas update --channel production --message "[message]"
-    ```
-
-5. Déployer une mise à jour sur les stores.
-
-    - Augmenter la version dans le fichier `app.json` et `package.json`
-    - Faire une release sur GitHub
-    - Lancer la commande suivante pour publier sur les stores:
-
-        ```bash
-        eas submit --platform all --profile production
-        ```
-    - Finir la publication sur les stores (Apple et Google) via les interfaces web.
-
-## 🤖 Technologies utilisées
-
-- **React Native** : Framework pour le développement d'applications mobiles (Android et iOS).
-- **Expo** : Outils et services pour développer et déployer l'application.
-- **Typescript** : Typage statique pour JavaScript.
-- **Express**: Framework pour le backend
-
-## 📚 Bibliothèques utilisées
-
-- **[Zustand](https://github.com/pmndrs/zustand)** : Pour la gestion des variables globales de l'application
-- **[WebAurion API](https://github.com/dd060606/WebAurion-API)** : Pour communiquer avec WebAurion
-
-### Ressources utiles
-
-- [Documentation React Native](https://reactnative.dev/docs/getting-started)
-- [Documentation Expo](https://docs.expo.dev)
+<div align="center">
+Développé par le club <a href="https://github.com/appen-isen">Appen</a> — ISEN Ouest · Licence <a href="LICENSE">Apache 2.0</a>
+</div>
