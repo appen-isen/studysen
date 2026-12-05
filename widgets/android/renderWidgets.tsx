@@ -6,7 +6,7 @@ import {
     NEXT_COURSE_WIDGET_NAME,
     PlanningNextCourseWidget
 } from "./PlanningNextCourseWidget";
-import { getWidgetTheme } from "./theme";
+import { resolveWidgetTheme } from "./theme";
 
 // Demande le re-rendu des deux widgets Android à partir d'un snapshot déjà
 // calculé. `widgetNotFound` est un no-op volontaire : ne pas ajouter le
@@ -14,23 +14,18 @@ import { getWidgetTheme } from "./theme";
 export async function requestAndroidWidgetsUpdate(
     snapshot: WidgetPlanningSnapshot
 ): Promise<void> {
+    const theme = await resolveWidgetTheme();
     await Promise.all([
         requestWidgetUpdate({
             widgetName: DAY_WIDGET_NAME,
             renderWidget: () => (
-                <PlanningDayWidget
-                    snapshot={snapshot}
-                    theme={getWidgetTheme()}
-                />
+                <PlanningDayWidget snapshot={snapshot} theme={theme} />
             )
         }),
         requestWidgetUpdate({
             widgetName: NEXT_COURSE_WIDGET_NAME,
             renderWidget: () => (
-                <PlanningNextCourseWidget
-                    snapshot={snapshot}
-                    theme={getWidgetTheme()}
-                />
+                <PlanningNextCourseWidget snapshot={snapshot} theme={theme} />
             )
         })
     ]);
