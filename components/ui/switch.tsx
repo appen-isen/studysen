@@ -28,11 +28,12 @@ function Switch({
   return (
     <SwitchPrimitives.Root
       className={cn(
-        'flex h-[1.15rem] w-8 shrink-0 flex-row items-center rounded-full border border-transparent shadow-sm shadow-black/5',
+        'flex h-[1.15rem] w-8 shrink-0 flex-row items-center rounded-full border border-transparent',
         Platform.select({
           web: 'focus-visible:border-ring focus-visible:ring-ring/50 peer inline-flex outline-none transition-all focus-visible:ring-[3px] disabled:cursor-not-allowed',
         }),
-        checked ? 'bg-primary' : 'bg-input dark:bg-input/80',
+        // Rail décoché en sombre : gris neutre, pas le gris bleuté translucide de --input
+        checked ? 'bg-primary' : 'bg-input dark:bg-foreground/20',
         props.disabled && 'opacity-50',
         className
       )}
