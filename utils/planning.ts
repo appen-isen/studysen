@@ -142,9 +142,13 @@ export function updatePlanningForListMode(
 
 // Fonction pour retrouver un événement dans le planning
 export function findEvent(planning: PlanningEvent[], event: PlanningEvent) {
-    // Avec la découpe multi-jours, start/end des tranches diffèrent de l'original
-    // On matche donc uniquement par id, supposé unique pour un événement.
-    return planning.find((e) => e.id === event.id);
+    // Les ids étant régénérés par semaine, on matche d'abord id + start,
+    // puis id seul (le découpe multi-jours modifie start/end des tranches)
+    return (
+        planning.find(
+            (e) => e.id === event.id && e.start === event.start
+        ) ?? planning.find((e) => e.id === event.id)
+    );
 }
 
 // Fonction pour obtenir l'événement en cours si disponible
@@ -208,6 +212,33 @@ export function getNextEventToday(
     return upcomingEvents.length > 0 ? upcomingEvents[0] : null;
 }
 
+// Fonction pour obtenir les événements du prochain jour qui en contient
+export function getNextDayEvents(
+    events: PlanningEvent[]
+): { date: Date; events: PlanningEvent[] } | null {
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    tomorrow.setHours(0, 0, 0, 0);
+
+    const futureEvents = sortPlanningByDate(
+        events.filter(
+            (event) =>
+                event.className !== "CONGES" &&
+                new Date(event.start) >= tomorrow
+        )
+    );
+    if (futureEvents.length === 0) return null;
+
+    // Tous les événements du premier jour trouvé
+    const firstDay = new Date(futureEvents[0].start).toDateString();
+    return {
+        date: new Date(futureEvents[0].start),
+        events: futureEvents.filter(
+            (event) => new Date(event.start).toDateString() === firstDay
+        )
+    };
+}
+
 export function mergePlanning(
     currentPlanning: PlanningEvent[],
     newPlanning: PlanningEvent[]
@@ -217,7 +248,7 @@ export function mergePlanning(
     const sortedPlanning = sortPlanningByDate(newPlanning);
     const weekStart = getCloserMonday(new Date(sortedPlanning[0].start));
     const weekEnd = new Date(weekStart);
-    weekEnd.setDate(weekEnd.getDate() + 4);
+    weekEnd.setDate(weekEnd.getDate() + 5); // La semaine affichée court jusqu'au samedi
     weekEnd.setHours(23, 59, 59);
 
     // Filtrer les événements existants pour exclure ceux qui sont mis à jour
@@ -227,9 +258,11 @@ export function mergePlanning(
     });
 
     // Fusionner les événements sans doublons (en remplaçant ceux mis à jour)
+    // La clé inclut start : Aurion régénère les ids à chaque chargement,
+    // deux semaines différentes peuvent donc porter le même id
     const mergedPlanning = new Map();
     [...filteredCurrentPlanning, ...newPlanning].forEach((event) => {
-        mergedPlanning.set(event.id, event);
+        mergedPlanning.set(`${event.id}-${event.start}`, event);
     });
 
     return sortPlanningByDate(Array.from(mergedPlanning.values()));

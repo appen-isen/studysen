@@ -2,14 +2,9 @@
 export function getCloserMonday(date: Date): Date {
     const d = new Date(date);
     // Obtenir le jour actuel (0 = dimanche, 1 = lundi, ..., 6 = samedi)
-    let day = d.getDay();
-    // Ajustement si aujourd'hui est samedi
-    if (day === 6) {
-        // Passer au lundi suivant
-        d.setDate(d.getDate() + 2);
-        day = d.getDay(); // Recalculer le jour après avoir avancé
-    }
+    const day = d.getDay();
     // Calculer la différence pour atteindre lundi
+    // Le samedi reste sur la semaine en cours ; le dimanche passe au lundi suivant
     const daysToMonday = day === 0 ? 1 : 1 - day;
     // Créer la date de début (lundi 6h00)
     const startDate = new Date(d);
@@ -103,10 +98,10 @@ export function weekFromNow(startDate: Date, targetDate: Date): number {
     return Math.round(diffInDays / 7);
 }
 
-// Fonction pour obtenir le numéro du jour dans la semaine de travail (0 = lundi, 4 = vendredi)
+// Fonction pour obtenir le numéro du jour dans la semaine (0 = lundi, 5 = samedi)
 export function getDayNumberInWeek(date: Date): number {
     const dayOfWeek = date.getDay();
-    if (dayOfWeek === 0 || dayOfWeek === 6) return 0; // On gère le cas du week-end
+    if (dayOfWeek === 0) return 0; // Le dimanche retombe sur lundi
     return dayOfWeek - 1;
 }
 
