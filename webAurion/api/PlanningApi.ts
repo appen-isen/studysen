@@ -1,12 +1,15 @@
 import {
     getJSFBehaviorParams,
     getJSFFormParams,
-    getPlanningCalendarId
+    getPlanningCalendarId,
+    MENU_LABELS
 } from "../utils/AurionUtils";
 import { generateDemoPlanning, getDemoEventDescription } from "../utils/demo";
 import {
+    EMPTY_EVENT_DETAILS,
+    EventDetails,
     findEventInSchedule,
-    getEventDescriptionFromResponse,
+    getEventDetailsFromResponse,
     getScheduleDates,
     getWeekRange,
     planningResponseToEvents
@@ -31,7 +34,19 @@ class PlanningApi {
     }
 
     // Récupération de l'emploi du temps en fonction de la date de début et de fin (timestamps en millisecondes)
+    // Une navigation WebAurion à la fois (voir Session.exclusive)
     public fetchPlanning(weeksFromNow?: number): Promise<PlanningEvent[]> {
+        return this.session.exclusive(() => this.loadPlanning(weeksFromNow));
+    }
+
+    public fetchEventDetails(event: PlanningEvent): Promise<EventDetails> {
+        // Demandé par l'utilisateur (appui sur un cours) : passe devant la synchro
+        return this.session.exclusive(() => this.loadEventDetails(event), {
+            urgent: true
+        });
+    }
+
+    private loadPlanning(weeksFromNow?: number): Promise<PlanningEvent[]> {
         return new Promise<PlanningEvent[]>(async (resolve, reject) => {
             //Mode démo
             if (this.session.isDemo()) {
@@ -59,13 +74,16 @@ class PlanningApi {
         });
     }
 
-    // Récupération de la description d'un cours (elle n'est pas incluse dans l'emploi du temps)
-    // Retourne une chaîne vide si le cours n'a pas de description
-    public fetchEventDescription(event: PlanningEvent): Promise<string> {
-        return new Promise<string>(async (resolve, reject) => {
+    // Récupération du détail d'un cours (description, discipline, type,
+    // indicateur d'épreuve — non inclus dans l'emploi du temps)
+    private loadEventDetails(event: PlanningEvent): Promise<EventDetails> {
+        return new Promise<EventDetails>(async (resolve, reject) => {
             //Mode démo
             if (this.session.isDemo()) {
-                return resolve(getDemoEventDescription(event.id));
+                return resolve({
+                    ...EMPTY_EVENT_DETAILS,
+                    description: getDemoEventDescription(event.id)
+                });
             }
             try {
                 const context = await this.getPlanningContext();
@@ -89,7 +107,7 @@ class PlanningApi {
                 );
                 if (!currentEvent) {
                     // Le cours n'existe plus (planning modifié depuis la dernière synchronisation)
-                    return resolve("");
+                    return resolve(EMPTY_EVENT_DETAILS);
                 }
 
                 // On simule le clic sur le cours pour obtenir la fenêtre de détail
@@ -108,7 +126,7 @@ class PlanningApi {
                     PLANNING_URL,
                     params
                 );
-                resolve(getEventDescriptionFromResponse(response));
+                resolve(getEventDetailsFromResponse(response));
             } catch (error) {
                 console.error("Failed to fetch event description:", error);
                 // En cas d'erreur, on supprime le cache de ViewState
@@ -121,7 +139,7 @@ class PlanningApi {
     // Récupération des informations nécessaires aux requêtes de la page planning
     private async getPlanningContext(): Promise<PlanningContext> {
         // On récupère le ViewState pour effectuer la requête
-        const viewState = await this.session.getViewState("Mon planning");
+        const viewState = await this.session.getViewState(MENU_LABELS.planning);
 
         // On récupère l'ID dynamique du composant planning et les champs contextuels
         const planningPage = await this.session.sendGET<string>(PLANNING_URL);

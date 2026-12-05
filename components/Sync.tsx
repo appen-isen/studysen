@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo } from "react";
 import {
     ActivityIndicator,
     Animated,
+    useAnimatedValue,
     Easing,
     StyleSheet,
     View
@@ -18,7 +19,7 @@ export function SyncBadge() {
     const styles = useMemo(() => createStyles(colors), [colors]);
     const isVisible = syncStatus === "syncing" || syncStatus === "error";
     // Animation pour la hauteur
-    const heightValue = useRef(new Animated.Value(0)).current;
+    const heightValue = useAnimatedValue(0);
     useEffect(() => {
         // Animation d'apparition ou de rétractation en fonction de `isVisible`
         Animated.timing(heightValue, {
@@ -91,9 +92,9 @@ const createStyles = (colors: ColorPalette) =>
 // Composant de chargement avec des points animés
 export function DotLoader() {
     const colors = useColors();
-    const dot1 = useRef(new Animated.Value(0)).current;
-    const dot2 = useRef(new Animated.Value(0)).current;
-    const dot3 = useRef(new Animated.Value(0)).current;
+    const dot1 = useAnimatedValue(0);
+    const dot2 = useAnimatedValue(0);
+    const dot3 = useAnimatedValue(0);
 
     useEffect(() => {
         //Animations pour chaque point

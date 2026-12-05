@@ -1,15 +1,70 @@
 import PlanningApi from "./PlanningApi";
 import {
+    AurionRegistration,
     getJSFFormParams,
+    getKeycloakError,
+    getKeycloakLoginAction,
     getName,
+    getProfileEmail,
+    getProfileGender,
+    getProfilePhotoSrc,
+    getPromotionRegistrations,
+    isInvalidCredentialsMessage,
+    MENU_LABELS,
+    isKeycloakLoginPage,
+    resolveRedirectUrl,
+    SIDEBAR_SUBMENUS,
     getSidebarMenuId,
+    getSidebarMenuItems,
+    getFormAction,
     getViewState,
     paramsToHashMap
 } from "../utils/AurionUtils";
 import NotesApi from "./NotesApi";
+import {
+    AbsencesReport,
+    buildMultipartBody,
+    buildUnavailabilityParams,
+    getAddButton,
+    getFormErrors,
+    getPageState,
+    getPartialViewState,
+    isUnavailabilityForm,
+    parseAbsences,
+    parseUnavailability,
+    parseUnavailabilityForm,
+    resolveReason,
+    Unavailability,
+    UnavailabilityForm,
+    UnavailabilityFormInfo,
+    UnavailabilityValues,
+    UploadFile
+} from "../utils/AbsenceUtils";
+import {
+    DEMO_UNAVAILABILITY_FORM,
+    generateDemoAbsences,
+    generateDemoUnavailability
+} from "../utils/demo";
 import { Platform } from "react-native";
+import type { ProfileGender } from "@/utils/avatar";
 import { sendTauriCommand } from "@/utils/desktop";
 import { fetch } from "expo/fetch";
+import { bytesToBase64 } from "@/utils/base64";
+
+// Page du formulaire d'indisponibilité (adresse des envois une fois la page ouverte)
+const UNAVAILABILITY_PAGE = "/faces/FormulaireIndisponibilite.xhtml";
+
+// Erreur de validation renvoyée par WebAurion (messages à montrer tels quels)
+export class AurionFormError extends Error {
+    constructor(public readonly messages: string[]) {
+        super(messages.join("\n"));
+        this.name = "AurionFormError";
+    }
+}
+
+// Suivi manuel des redirections (voir fetchText)
+const MAX_REDIRECTS = 10;
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 export class Session {
     private baseURL: string = "https://web.isen-ouest.fr/webAurion";
@@ -25,6 +80,51 @@ export class Session {
 
     private demo_mode: boolean = false;
 
+    // File des navigations : WebAurion garde une seule page active par session,
+    // deux navigations simultanées (synchro du planning et page Absences, par
+    // exemple) se mélangent et échouent. Chaque lecture attend la précédente.
+    // Les demandes de l'utilisateur (urgent) passent devant la synchro de fond.
+    private pending: { urgent: boolean; start: () => void }[] = [];
+    private busy = false;
+
+    public exclusive<T>(
+        task: () => Promise<T>,
+        { urgent = false }: { urgent?: boolean } = {}
+    ): Promise<T> {
+        return new Promise<T>((resolve, reject) => {
+            const entry = {
+                urgent,
+                start: () => {
+                    task()
+                        .then(resolve, reject)
+                        .finally(() => {
+                            this.busy = false;
+                            this.next();
+                        });
+                }
+            };
+            if (urgent) {
+                // Après les autres demandes urgentes, avant la synchro de fond
+                const firstBackground = this.pending.findIndex(
+                    (p) => !p.urgent
+                );
+                if (firstBackground === -1) this.pending.push(entry);
+                else this.pending.splice(firstBackground, 0, entry);
+            } else {
+                this.pending.push(entry);
+            }
+            this.next();
+        });
+    }
+
+    private next() {
+        if (this.busy) return;
+        const entry = this.pending.shift();
+        if (!entry) return;
+        this.busy = true;
+        entry.start();
+    }
+
     constructor() {}
 
     private getBaseHeaders(): Record<string, string> {
@@ -37,6 +137,11 @@ export class Session {
         };
     }
 
+    // Chemin WebAurion ("/faces/...") ou adresse complète (formulaire Keycloak)
+    private resolveUrl(url: string): string {
+        return /^https?:\/\//.test(url) ? url : this.baseURL + url;
+    }
+
     private async fetchText(
         url: string,
         init?: RequestInit,
@@ -45,34 +150,62 @@ export class Session {
         const controller = new AbortController();
         const id = setTimeout(() => controller.abort(), timeoutMs);
         try {
-            const fullUrl = this.baseURL + url;
-            const mergedHeaders: Record<string, any> = {
+            let currentUrl = this.resolveUrl(url);
+            let method = init?.method || "GET";
+            let body = init?.body === null ? undefined : init?.body;
+            let headers: Record<string, any> = {
                 ...this.getBaseHeaders(),
                 ...(init?.headers as any)
             };
-            const method = init?.method || "GET";
 
-            const res = await fetch(fullUrl, {
-                method: init?.method || "GET",
-                headers: mergedHeaders,
-                body: init?.body === null ? undefined : init?.body,
-                // S'assurer que les cookies de session sont envoyés/stockés
-                credentials: "include",
-                signal: controller.signal
-            });
-            const text = await res.text();
-            // En cas d'erreur HTTP
-            if (!res.ok) {
-                const err = new Error(
-                    `HTTP ${res.status} ${
-                        res.statusText
-                    } for ${url} — ${text.slice(0, 256)}`
-                );
-                (err as any).status = res.status;
-                (err as any).statusText = res.statusText;
-                throw err;
+            // Redirections suivies une à une : sur iOS, expo/fetch fige l'en-tête Cookie
+            // de la première adresse, et les cookies posés pendant une redirection
+            // (session WebAurion, identité ISEN) n'étaient jamais renvoyés.
+            for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+                const res = await fetch(currentUrl, {
+                    method,
+                    headers,
+                    body,
+                    // S'assurer que les cookies de session sont envoyés/stockés
+                    credentials: "include",
+                    redirect: "manual",
+                    signal: controller.signal
+                });
+
+                const location = res.headers?.get("location");
+                if (REDIRECT_STATUSES.has(res.status) && location) {
+                    await res.text().catch(() => "");
+                    currentUrl = resolveRedirectUrl(location, currentUrl);
+                    // 303, ou 301/302 après un POST : on continue en GET, sans corps
+                    if (
+                        res.status === 303 ||
+                        ((res.status === 301 || res.status === 302) &&
+                            method !== "GET")
+                    ) {
+                        method = "GET";
+                        body = undefined;
+                        const { "Content-Type": _contentType, ...rest } =
+                            headers;
+                        headers = rest;
+                    }
+                    continue;
+                }
+
+                const text = await res.text();
+                // En cas d'erreur HTTP
+                if (!res.ok) {
+                    const err = new Error(
+                        `HTTP ${res.status} ${
+                            res.statusText
+                        } for ${url} — ${text.slice(0, 256)}`
+                    );
+                    (err as any).status = res.status;
+                    (err as any).statusText = res.statusText;
+                    throw err;
+                }
+                return text as unknown as string;
             }
-            return text as unknown as string;
+            throw new Error(`Trop de redirections pour ${url}`);
         } finally {
             clearTimeout(id);
         }
@@ -86,40 +219,68 @@ export class Session {
      * @returns {Promise<Session>} Une promesse qui se résout avec une instance de Session si l'authentification réussit.
      * @throws {Error} Si l'authentification échoue.
      */
-    public login(username: string, password: string): Promise<boolean> {
-        return new Promise<boolean>((resolve, reject) => {
-            //Mode de démo
-            if (username === "demo" && password === "demo") {
-                this.demo_mode = true;
-                this.username = "Demo User";
-                console.log(`Logged in as ${this.username}`);
-                return resolve(true);
-            }
-            //Les paramètres nécessaires pour effectuer une requête POST
-            const params = new URLSearchParams();
-            params.append("username", username);
-            params.append("password", password);
+    public async login(username: string, password: string): Promise<boolean> {
+        //Mode de démo
+        if (username === "demo" && password === "demo") {
+            this.demo_mode = true;
+            this.username = "Demo User";
+            console.log(`Logged in as ${this.username}`);
+            return true;
+        }
 
-            // On envoie la requête de connexion
-            this.sendPOST<string>(`/login`, params)
-                .then((res) => {
-                    // On traite la réponse de la connexion
-                    // On vérifie si la connexion a réussi
-                    if (
-                        !res.includes("Login or password invalid") &&
-                        !res.includes("Login ou mot de passe invalide")
-                    ) {
-                        // On récupère le nom de l'utilisateur
-                        this.username = getName(res);
-                        console.log(`Logged in as ${this.username}`);
-                        // On repart sur un ViewState propre après login
-                        this.clearViewStateCache();
-                        resolve(true);
-                    }
-                    resolve(false);
-                })
-                .catch((e) => reject(e));
-        });
+        //Les paramètres nécessaires pour effectuer une requête POST
+        const params = new URLSearchParams();
+        // Espaces parasites (clavier, autoremplissage) : refusés par le serveur
+        params.append("username", username.trim());
+        params.append("password", password);
+
+        // 1. Formulaire de connexion WebAurion (faces/Login.xhtml → POST /login), comme
+        //    un navigateur. Toujours actif : il répond "Login ou mot de passe invalide".
+        await this.sendGET<string>("/faces/Login.xhtml");
+        let page = await this.sendPOST<string>(`/login`, params);
+        if (
+            page.includes("Login or password invalid") ||
+            page.includes("Login ou mot de passe invalide")
+        ) {
+            return false;
+        }
+
+        // 2. Si WebAurion renvoie vers l'authentification unique ISEN (Keycloak)
+        if (isKeycloakLoginPage(page)) {
+            const action = getKeycloakLoginAction(page);
+            if (!action) {
+                throw new Error("Formulaire de connexion ISEN introuvable");
+            }
+            params.append("credentialId", "");
+            page = await this.sendPOST<string>(action, params);
+            // Toujours sur le formulaire : Keycloak a refusé la connexion
+            if (isKeycloakLoginPage(page)) {
+                const message = getKeycloakError(page);
+                console.warn(
+                    "Connexion refusée par l'ISEN :",
+                    message ?? "aucun message"
+                );
+                // Autre motif que les identifiants (délai expiré, compte bloqué...) :
+                // on remonte le message exact de l'ISEN au lieu de "mot de passe incorrect"
+                if (message && !isInvalidCredentialsMessage(message)) {
+                    throw new Error(message);
+                }
+                return false;
+            }
+        }
+
+        // 3. Vérification stricte : sans le nom de l'utilisateur, la page n'est pas WebAurion
+        const name = getName(page);
+        if (!name) {
+            throw new Error(
+                "Connexion ISEN : page inattendue après l'authentification"
+            );
+        }
+        this.username = name;
+        console.log(`Logged in as ${this.username}`);
+        // On repart sur un ViewState propre après login
+        this.clearViewStateCache();
+        return true;
     }
 
     //On retourne le nom de l'utilisateur
@@ -168,21 +329,29 @@ export class Session {
 
     // (2ème phase) Simulation du sous menu de la side bar pour obtenir le ViewState nécessaire aux fonctionnements des requêtes
     // Cette fonction retourne un second ViewState qui sera utilisé pour effectuer les prochaines requêtes POST
+    // Ouvre un sous-menu de la barre latérale et renvoie la page de destination
+    public sendSidebarSubmenuPage(
+        subMenuId: string,
+        viewState: string
+    ): Promise<string> {
+        const params = new URLSearchParams();
+        // On ajoute les paramètres nécessaires pour effectuer une requête POST
+        params.append("form", "form");
+        params.append("javax.faces.ViewState", viewState);
+        params.append("form:sidebar", "form:sidebar");
+        params.append("form:sidebar_menuid", subMenuId);
+        return this.sendPOST<string>(`/faces/Planning.xhtml`, params);
+    }
+
     public sendSidebarSubmenuRequest(
         subMenuId: string,
         viewState: string
     ): Promise<string> {
         return new Promise<string>(async (resolve, reject) => {
             try {
-                const params = new URLSearchParams();
-                // On ajoute les paramètres nécessaires pour effectuer une requête POST
-                params.append("form", "form");
-                params.append("javax.faces.ViewState", viewState);
-                params.append("form:sidebar", "form:sidebar");
-                params.append("form:sidebar_menuid", subMenuId);
-                const response = await this.sendPOST<string>(
-                    `/faces/Planning.xhtml`,
-                    params
+                const response = await this.sendSidebarSubmenuPage(
+                    subMenuId,
+                    viewState
                 );
                 const secondViewState = getViewState(response);
                 if (secondViewState) {
@@ -197,7 +366,14 @@ export class Session {
     }
 
     // Récupération du ViewState pour effectuer les différentes requêtes
-    public getViewState(subMenuName: string): Promise<string> {
+    public getViewState(
+        subMenuLabels: string | readonly string[]
+    ): Promise<string> {
+        // Libellés français et anglais du menu (voir MENU_LABELS)
+        const subMenuName =
+            typeof subMenuLabels === "string"
+                ? subMenuLabels
+                : subMenuLabels.join(" | ");
         return new Promise<string>(async (resolve, reject) => {
             //On optimise l'accès au ViewState
             if (this.viewStateCache && this.subMenuIdCache === subMenuName) {
@@ -212,14 +388,14 @@ export class Session {
                     // Ici 291906 correspond au menu 'Scolarité' dans la sidebar
                     // Requête utile pour intialiser le ViewState (obligatoire pour effectuer une requête)
                     const sidebarResponse = await this.sendSidebarRequest(
-                        "291906",
+                        SIDEBAR_SUBMENUS.schooling,
                         viewState
                     );
 
                     // On récupère le sidebar_menuid correspondant au sous-menu demandé
                     const subMenuId = getSidebarMenuId(
                         sidebarResponse,
-                        subMenuName
+                        subMenuLabels
                     );
                     // Vérification de l'existence du subMenuId
                     if (!subMenuId) {
@@ -263,6 +439,457 @@ export class Session {
     }
 
     //Le mode démo permet de tester l'application avec des données fictives
+    // Photo et email de la page "Mes informations personnelles" (Mon compte).
+    // Seules ces deux informations sont lues ; le reste de la fiche est ignoré.
+    public fetchPersonalInfo(): Promise<{
+        photo?: string;
+        email?: string;
+        gender?: ProfileGender;
+    }> {
+        return this.exclusive(() => this.loadPersonalInfo());
+    }
+
+    private async loadPersonalInfo(): Promise<{
+        photo?: string;
+        email?: string;
+        gender?: ProfileGender;
+    }> {
+        if (this.demo_mode || Platform.OS === "web") return {};
+        try {
+            const entryPage = await this.sendGET<string>(
+                "/faces/Planning.xhtml"
+            );
+            const viewState = getViewState(entryPage);
+            if (!viewState) throw new Error("Viewstate not found (profil)");
+
+            // Rubrique "Mon compte / My account", puis "Mes informations personnelles"
+            const sidebar = await this.sendSidebarRequest(
+                SIDEBAR_SUBMENUS.account,
+                viewState
+            );
+            // Par libellé (français ou anglais), sinon première entrée de "Mon compte"
+            // (c'est "Mes informations personnelles" dans WebAurion ISEN Ouest)
+            const items = getSidebarMenuItems(sidebar);
+            const subMenuId =
+                getSidebarMenuId(sidebar, MENU_LABELS.personalInfo) ??
+                items[0]?.id;
+            if (!subMenuId) {
+                throw new Error(
+                    "Sidebar menu ID not found, subMenuName: profil (menus reçus : " +
+                        (items.map((item) => item.label).join(", ") ||
+                            "aucun") +
+                        ")"
+                );
+            }
+            const page = await this.sendSidebarSubmenuPage(
+                subMenuId,
+                viewState
+            );
+
+            const src = getProfilePhotoSrc(page);
+            const photo = src
+                ? await this.fetchImageDataUri(
+                      resolveRedirectUrl(
+                          src,
+                          `${this.baseURL}/faces/TeacherPage.xhtml`
+                      )
+                  )
+                : undefined;
+            return {
+                photo,
+                email: getProfileEmail(page) ?? undefined,
+                // "unknown" : cherchée mais absente (évite de relire la page pour rien)
+                gender: getProfileGender(page) ?? "unknown"
+            };
+        } finally {
+            // La navigation a changé la page côté serveur : notes et planning repartent de zéro
+            this.clearViewStateCache();
+        }
+    }
+
+    // Ouvre la page d'un élément du menu d'une rubrique (labels FR/EN acceptés)
+    //
+    // Avec `expect` (reconnaît la page attendue), on tente d'abord le raccourci :
+    // si la page de départ (`from`, sinon le planning) contient déjà le lien du
+    // menu, un seul envoi suffit au lieu de trois. Sinon, chemin complet.
+    private async openSidebarPage(
+        rubric: keyof typeof SIDEBAR_SUBMENUS,
+        labels: readonly string[],
+        {
+            from,
+            expect
+        }: { from?: string; expect?: (page: string) => boolean } = {}
+    ): Promise<string> {
+        if (expect) {
+            const direct = async (page: string, fallbackAction: string) => {
+                const menuId = getSidebarMenuId(page, labels);
+                const pageViewState = getViewState(page);
+                if (!menuId || !pageViewState) return null;
+                const params = new URLSearchParams();
+                params.append("form", "form");
+                params.append("javax.faces.ViewState", pageViewState);
+                params.append("form:sidebar", "form:sidebar");
+                params.append("form:sidebar_menuid", menuId);
+                const result = await this.sendPOST<string>(
+                    getFormAction(page) ?? fallbackAction,
+                    params
+                );
+                return expect(result) ? result : null;
+            };
+            const fromPage = from
+                ? await direct(from, "/faces/Planning.xhtml")
+                : null;
+            if (fromPage) return fromPage;
+            const planning = await this.sendGET<string>(
+                "/faces/Planning.xhtml"
+            );
+            const fromPlanning = await direct(
+                planning,
+                "/faces/Planning.xhtml"
+            );
+            if (fromPlanning) return fromPlanning;
+        }
+
+        const entryPage = await this.sendGET<string>("/faces/Planning.xhtml");
+        const viewState = getViewState(entryPage);
+        if (!viewState) throw new Error("Viewstate not found (menu)");
+
+        const sidebar = await this.sendSidebarRequest(
+            SIDEBAR_SUBMENUS[rubric],
+            viewState
+        );
+        const subMenuId = getSidebarMenuId(sidebar, labels);
+        if (!subMenuId) {
+            throw new Error(
+                "Sidebar menu ID not found (menus reçus : " +
+                    (getSidebarMenuItems(sidebar)
+                        .map((item) => item.label)
+                        .join(", ") || "aucun") +
+                    ")"
+            );
+        }
+        return this.sendSidebarSubmenuPage(subMenuId, viewState);
+    }
+
+    // Inscriptions PROMOTION de l'année en cours (Scolarité) : source officielle
+    // de la promo et du campus de l'étudiant. [] si la page n'est pas accessible.
+    public fetchRegistrations(): Promise<AurionRegistration[]> {
+        return this.exclusive(() => this.loadRegistrations());
+    }
+
+    private async loadRegistrations(): Promise<AurionRegistration[]> {
+        if (this.demo_mode || Platform.OS === "web") return [];
+        try {
+            const page = await this.openSidebarPage(
+                "schooling",
+                MENU_LABELS.registrations
+            );
+            return getPromotionRegistrations(page);
+        } finally {
+            // La navigation a changé la page côté serveur : notes et planning repartent de zéro
+            this.clearViewStateCache();
+        }
+    }
+
+    // Absences relevées par l'ISEN (Scolarité > Mes absences)
+    public fetchAbsences({ urgent = false } = {}): Promise<AbsencesReport> {
+        return this.exclusive(() => this.loadAbsences(), { urgent });
+    }
+
+    private async loadAbsences(): Promise<AbsencesReport> {
+        if (this.demo_mode) return generateDemoAbsences();
+        try {
+            return parseAbsences(await this.openAbsencesPage());
+        } finally {
+            this.clearViewStateCache();
+        }
+    }
+
+    private openAbsencesPage(): Promise<string> {
+        return this.openSidebarPage("schooling", MENU_LABELS.absences, {
+            expect: (page) => /MesAbsences/.test(getFormAction(page) ?? "")
+        });
+    }
+
+    private openUnavailabilityPage(from?: string): Promise<string> {
+        return this.openSidebarPage("schooling", MENU_LABELS.unavailability, {
+            from,
+            expect: (page) =>
+                /FormulaireIndisponibilite/.test(getFormAction(page) ?? "")
+        });
+    }
+
+    // Absences puis dernière indisponibilité, en enchaînant d'une page à l'autre
+    // (environ 3 allers-retours au lieu de 6). unavailability vaut undefined
+    // si seule cette seconde lecture a échoué.
+    public fetchAbsencesOverview({ urgent = false } = {}): Promise<{
+        report: AbsencesReport;
+        unavailability: Unavailability | null | undefined;
+    }> {
+        return this.exclusive(
+            async () => {
+                if (this.demo_mode) {
+                    return {
+                        report: generateDemoAbsences(),
+                        unavailability: generateDemoUnavailability()
+                    };
+                }
+                try {
+                    const absencesPage = await this.openAbsencesPage();
+                    const report = parseAbsences(absencesPage);
+                    let unavailability: Unavailability | null | undefined;
+                    try {
+                        unavailability = parseUnavailability(
+                            await this.openUnavailabilityPage(absencesPage)
+                        );
+                    } catch (error) {
+                        console.warn("Failed to update unavailability:", error);
+                    }
+                    return { report, unavailability };
+                } finally {
+                    this.clearViewStateCache();
+                }
+            },
+            { urgent }
+        );
+    }
+
+    // Dernière indisponibilité déclarée (WebAurion n'affiche que la plus récente) ; null si aucune
+    public fetchUnavailability({
+        urgent = false
+    } = {}): Promise<Unavailability | null> {
+        return this.exclusive(() => this.loadUnavailability(), { urgent });
+    }
+
+    private async loadUnavailability(): Promise<Unavailability | null> {
+        if (this.demo_mode) return generateDemoUnavailability();
+        try {
+            return parseUnavailability(await this.openUnavailabilityPage());
+        } finally {
+            this.clearViewStateCache();
+        }
+    }
+
+    // Ouvre un formulaire de déclaration vierge (clic sur « Ajouter » si besoin)
+    private async openUnavailabilityForm(): Promise<UnavailabilityForm> {
+        let page = await this.openUnavailabilityPage();
+        if (!isUnavailabilityForm(page)) {
+            const addButton = getAddButton(page);
+            if (!addButton) {
+                console.warn(
+                    "Bouton « Add » introuvable. Début de la page :",
+                    page.replace(/\s+/g, " ").slice(0, 300)
+                );
+                throw new Error(
+                    "WebAurion ne propose pas d'ajouter une indisponibilité."
+                );
+            }
+            const { viewState, hidden } = getPageState(page);
+            const params = new URLSearchParams();
+            for (const [name, value] of hidden) params.append(name, value);
+            params.append(addButton, addButton);
+            params.append("javax.faces.ViewState", viewState);
+            // 1. Clic envoyé comme un formulaire classique (réponse : page complète)
+            page = await this.sendPOST<string>(UNAVAILABILITY_PAGE, params);
+            // 2. Sinon, comme le site : requête AJAX PrimeFaces, qui renvoie
+            //    une redirection ou la page entière dans une réponse partielle
+            if (!isUnavailabilityForm(page)) {
+                page = await this.clickAjax(addButton, params);
+            }
+        }
+        const form = parseUnavailabilityForm(page);
+        if (!form) {
+            console.warn(
+                "Formulaire d'indisponibilité introuvable. Début de la page :",
+                page.replace(/\s+/g, " ").slice(0, 300)
+            );
+            throw new Error("Formulaire d'indisponibilité introuvable.");
+        }
+        return form;
+    }
+
+    // Clic AJAX PrimeFaces sur un bouton ; renvoie la page obtenue (redirection suivie)
+    private async clickAjax(
+        button: string,
+        formParams: URLSearchParams
+    ): Promise<string> {
+        const params = new URLSearchParams(formParams);
+        params.append("javax.faces.partial.ajax", "true");
+        params.append("javax.faces.source", button);
+        params.append("javax.faces.partial.execute", "@all");
+        params.append("javax.faces.partial.render", "@all");
+        const response = await this.fetchText(UNAVAILABILITY_PAGE, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/x-www-form-urlencoded",
+                "Faces-Request": "partial/ajax",
+                "X-Requested-With": "XMLHttpRequest"
+            },
+            body: params.toString()
+        });
+        const redirect = response.match(/<redirect url="([^"]+)"/)?.[1];
+        if (redirect) {
+            return this.sendGET<string>(
+                resolveRedirectUrl(
+                    redirect.replace(/&amp;/g, "&"),
+                    `${this.baseURL}${UNAVAILABILITY_PAGE}`
+                ).replace(this.baseURL, "")
+            );
+        }
+        // Page entière renvoyée dans la mise à jour de la racine
+        const root = response.match(
+            /<update id="javax\.faces\.ViewRoot"><!\[CDATA\[([\s\S]*?)\]\]><\/update>/
+        )?.[1];
+        return root ?? response;
+    }
+
+    // Motifs, champs obligatoires et aides du formulaire (lus sur un formulaire vierge, rien n'est envoyé)
+    public fetchUnavailabilityFormInfo(): Promise<UnavailabilityFormInfo> {
+        return this.exclusive(() => this.loadUnavailabilityFormInfo(), {
+            urgent: true
+        });
+    }
+
+    private async loadUnavailabilityFormInfo(): Promise<UnavailabilityFormInfo> {
+        if (this.demo_mode) return DEMO_UNAVAILABILITY_FORM;
+        try {
+            const {
+                reasonOptions,
+                defaultReason,
+                required,
+                description,
+                proofDescription
+            } = await this.openUnavailabilityForm();
+            return {
+                reasonOptions,
+                defaultReason,
+                required,
+                description,
+                proofDescription
+            };
+        } finally {
+            this.clearViewStateCache();
+        }
+    }
+
+    // Envoie le justificatif (envoi de fichier PrimeFaces, en multipart) ; renvoie le ViewState à jour
+    private async uploadProof(
+        form: UnavailabilityForm,
+        file: UploadFile
+    ): Promise<string> {
+        const upload = form.upload;
+        if (!upload) {
+            throw new Error("WebAurion n'accepte pas de justificatif ici.");
+        }
+        const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
+        if (
+            upload.extensions.length &&
+            !upload.extensions.includes(extension)
+        ) {
+            throw new AurionFormError([
+                `Format refusé par WebAurion. Formats acceptés : ${upload.extensions.join(", ")}.`
+            ]);
+        }
+        const { body, contentType } = buildMultipartBody(
+            [
+                ...form.hidden,
+                ["javax.faces.partial.ajax", "true"],
+                ["javax.faces.source", upload.componentId],
+                ["javax.faces.partial.execute", upload.componentId],
+                ["javax.faces.partial.render", upload.componentId],
+                ["javax.faces.ViewState", form.viewState]
+            ],
+            { field: upload.inputName, ...file }
+        );
+        const response = await this.fetchText(
+            UNAVAILABILITY_PAGE,
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": contentType,
+                    "Faces-Request": "partial/ajax",
+                    "X-Requested-With": "XMLHttpRequest"
+                },
+                body: body as unknown as BodyInit
+            },
+            60000
+        );
+        const errors = getFormErrors(response);
+        if (errors.length) throw new AurionFormError(errors);
+        return getPartialViewState(response) ?? form.viewState;
+    }
+
+    // Déclare une indisponibilité (avec justificatif facultatif), comme le formulaire WebAurion
+    public submitUnavailability(
+        values: UnavailabilityValues,
+        proof?: UploadFile
+    ): Promise<void> {
+        return this.exclusive(() => this.sendUnavailability(values, proof), {
+            urgent: true
+        });
+    }
+
+    private async sendUnavailability(
+        values: UnavailabilityValues,
+        proof?: UploadFile
+    ): Promise<void> {
+        if (this.demo_mode) {
+            await new Promise((resolve) => setTimeout(resolve, 800));
+            return;
+        }
+        if (proof && Platform.OS === "web") {
+            throw new Error(
+                "L'envoi de justificatif n'est pas disponible sur ordinateur."
+            );
+        }
+        try {
+            const form = await this.openUnavailabilityForm();
+            const viewState = proof
+                ? await this.uploadProof(form, proof)
+                : form.viewState;
+            const page = await this.sendPOST<string>(
+                UNAVAILABILITY_PAGE,
+                buildUnavailabilityParams(
+                    { ...form, viewState },
+                    // Motif par défaut du formulaire si l'app n'a pas pu lire la liste
+                    { ...values, reason: resolveReason(form, values.reason) }
+                )
+            );
+            const errors = getFormErrors(page);
+            if (errors.length) throw new AurionFormError(errors);
+            // Toujours en saisie, sans message : l'enregistrement n'est pas confirmé
+            if (isUnavailabilityForm(page)) {
+                throw new Error(
+                    "WebAurion n'a pas confirmé l'enregistrement. Vérifiez sur WebAurion avant de réessayer."
+                );
+            }
+        } finally {
+            this.clearViewStateCache();
+        }
+    }
+
+    // Télécharge une image avec la session et la renvoie en data URI (affichable hors ligne)
+    private async fetchImageDataUri(url: string): Promise<string | undefined> {
+        const controller = new AbortController();
+        const id = setTimeout(() => controller.abort(), this.defaultTimeoutMs);
+        try {
+            const res = await fetch(url, {
+                method: "GET",
+                headers: { ...this.getBaseHeaders(), Accept: "image/*" },
+                credentials: "include",
+                redirect: "manual",
+                signal: controller.signal
+            });
+            const type = res.headers?.get("content-type")?.split(";")[0].trim();
+            // Une redirection ou une page HTML signifie que la session n'est pas valide
+            if (!res.ok || !type?.startsWith("image/")) return undefined;
+            const bytes = new Uint8Array(await res.arrayBuffer());
+            return `data:${type};base64,${bytesToBase64(bytes)}`;
+        } finally {
+            clearTimeout(id);
+        }
+    }
+
     public isDemo(): boolean {
         return this.demo_mode;
     }
@@ -271,20 +898,23 @@ export class Session {
         if (Platform.OS === "web") {
             // On utilise la fonction pour envoyer la requête GET à travers Rust si on est sur l'application de bureau
             return sendTauriCommand("send_get", {
-                url: this.baseURL + url
+                url: this.resolveUrl(url)
             }).then((response) => response);
         }
         // On ajoute un cache buster pour éviter les problèmes de cache
-        return this.fetchText(url + `?cb=${Date.now()}`, {
-            method: "GET"
-        }).then((text) => text as unknown as T);
+        return this.fetchText(
+            url + `${url.includes("?") ? "&" : "?"}cb=${Date.now()}`,
+            {
+                method: "GET"
+            }
+        ).then((text) => text as unknown as T);
     }
 
     public sendPOST<T>(url: string, data: URLSearchParams): Promise<T> {
         if (Platform.OS === "web") {
             // On utilise la fonction pour envoyer la requête POST à travers Rust si on est sur l'application de bureau
             return sendTauriCommand("send_post", {
-                url: this.baseURL + url,
+                url: this.resolveUrl(url),
                 params: paramsToHashMap(data)
             }).then((response) => response);
         }

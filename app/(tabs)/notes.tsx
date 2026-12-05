@@ -3,6 +3,7 @@ import NoteModal from "@/components/modals/NoteModal";
 import { Bold, Text } from "@/components/Texts";
 import { ColorPalette } from "@/constants/Colors";
 import useColors from "@/hooks/useColors";
+import { radius, textStyle } from "@/constants/tokens";
 import { useNotesStore } from "@/stores/webaurionStore";
 import { getSemester } from "@/utils/date";
 import {
@@ -14,10 +15,8 @@ import {
 } from "@/utils/notes";
 import { Note, NotesList } from "@/webAurion/utils/types";
 import { MaterialIcons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import {
-    ScrollView,
     StyleSheet,
     TouchableOpacity,
     View,
@@ -32,7 +31,6 @@ import { useSyncStore } from "@/stores/syncStore";
 import { syncData } from "@/services/syncService";
 
 export default function NotesScreen() {
-    const router = useRouter();
     const colors = useColors();
     const styles = useMemo(() => createStyles(colors), [colors]);
     const infoStyles = useMemo(() => createInfoStyles(colors), [colors]);
@@ -116,7 +114,7 @@ export default function NotesScreen() {
                 {selectedNotes.length === 0 && (
                     <View style={styles.noNoteContainer}>
                         <Text style={styles.noNoteText}>
-                            Il n'y a pas encore de notes pour ce semestre
+                            Il n&apos;y a pas encore de notes pour ce semestre
                         </Text>
                     </View>
                 )}
@@ -146,7 +144,7 @@ export default function NotesScreen() {
                         vraies moyennes !
                     </Text>
                     <Text style={infoStyles.paragraph}>
-                        L'application n'a <Bold>pas accès</Bold> aux{" "}
+                        L&apos;application n&apos;a <Bold>pas accès</Bold> aux{" "}
                         <Bold>coefficients</Bold> de chaque note. Les
                         <Text style={infoStyles.important}> moyennes</Text> des
                         matières sont donc{" "}
@@ -336,18 +334,16 @@ const createStyles = (colors: ColorPalette) =>
             alignItems: "center"
         },
         title: {
-            fontSize: 25,
-            fontWeight: "bold",
-            color: colors.primary
+            ...textStyle("heading"),
+            color: colors.foreground
         },
         // Sélecteur de semestre
         semesterSelector: {
             marginTop: 10
         },
         selectorText: {
-            fontSize: 18,
-            color: colors.primary,
-            fontWeight: "bold",
+            ...textStyle("subtitle"),
+            color: colors.foreground,
             marginVertical: 5
         },
         // Moyenne générale
@@ -363,15 +359,13 @@ const createStyles = (colors: ColorPalette) =>
             marginTop: 30
         },
         noteAverageTitle: {
-            fontSize: 14,
-            color: colors.gray,
-            fontWeight: "bold"
+            ...textStyle("label"),
+            color: colors.muted
         },
-        // Valeur de la moyenne
+        // Valeur de la moyenne : chiffre principal de l'écran
         noteAverageValue: {
-            color: colors.black,
-            fontWeight: "600",
-            fontSize: 30,
+            ...textStyle("display"),
+            color: colors.foreground,
             marginRight: 10
         },
         // Info sur la moyenne
@@ -379,10 +373,11 @@ const createStyles = (colors: ColorPalette) =>
             flexDirection: "row",
             justifyContent: "center",
             alignItems: "center",
-            gap: 10,
-            borderRadius: 8,
-            backgroundColor: colors.light,
-            padding: 6,
+            gap: 8,
+            minHeight: 36,
+            borderRadius: radius.full,
+            backgroundColor: colors.surface,
+            paddingHorizontal: 12,
             marginTop: 15
         },
         // Conteneur de la liste de notes
@@ -401,8 +396,8 @@ const createStyles = (colors: ColorPalette) =>
             marginTop: 40
         },
         noNoteText: {
-            fontWeight: "bold",
-            fontSize: 16,
+            ...textStyle("body"),
+            color: colors.muted,
             textAlign: "center"
         }
     });
@@ -432,9 +427,8 @@ const createNotesGroupStyles = (colors: ColorPalette) =>
         // Textes de l'en-tête
         headerSubjectText: {
             flex: 1,
-            fontSize: 16,
-            fontWeight: 600,
-            color: colors.black
+            ...textStyle("subtitle"),
+            color: colors.foreground
         },
         headerIcon: {
             width: 30,
@@ -444,18 +438,19 @@ const createNotesGroupStyles = (colors: ColorPalette) =>
             justifyContent: "center",
             alignItems: "center"
         },
+        // Moyenne de la matière dans une pilule pleine
         headerAverage: {
-            backgroundColor: colors.light,
-            width: 75,
-            height: 40,
-            borderRadius: 5,
+            backgroundColor: colors.primary,
+            minWidth: 64,
+            height: 36,
+            paddingHorizontal: 12,
+            borderRadius: radius.full,
             justifyContent: "center",
             alignItems: "center"
         },
         headerAverageText: {
-            fontSize: 18,
-            fontWeight: "bold",
-            color: colors.black
+            ...textStyle("bodyBold"),
+            color: colors.primaryForeground
         },
         // Contenu du groupe de notes
         groupSeparator: {
@@ -475,9 +470,8 @@ const createNotesGroupStyles = (colors: ColorPalette) =>
             marginLeft: 15
         },
         tableTitles: {
-            color: colors.gray,
-            fontSize: 14,
-            fontWeight: 600
+            ...textStyle("caption"),
+            color: colors.muted
         },
         noteRow: {
             flexDirection: "row",
@@ -488,26 +482,28 @@ const createNotesGroupStyles = (colors: ColorPalette) =>
             paddingVertical: 5
         },
         noteSeparator: {
-            height: 1,
-            marginVertical: 3,
-            backgroundColor: colors.light
+            height: StyleSheet.hairlineWidth,
+            marginVertical: 4,
+            backgroundColor: colors.border
         },
         noteContainer: {},
         noteName: {
-            fontSize: 16,
-            fontWeight: 600,
-            color: colors.black
+            ...textStyle("bodyMedium"),
+            color: colors.foreground
         },
         noteDate: {
-            fontSize: 14,
-            color: colors.gray
+            ...textStyle("caption"),
+            color: colors.muted
         },
+        // Note dans une pilule
         noteValue: {
-            borderRadius: 5,
-            backgroundColor: colors.light,
-            width: 60,
-            fontSize: 16,
-            fontWeight: "bold",
+            ...textStyle("bodyBold"),
+            overflow: "hidden",
+            borderRadius: radius.full,
+            backgroundColor: colors.surface,
+            minWidth: 56,
+            paddingVertical: 4,
+            paddingHorizontal: 8,
             textAlign: "center"
         }
     });
@@ -521,24 +517,24 @@ const createInfoStyles = (colors: ColorPalette) =>
             gap: 20
         },
         subtitle: {
-            fontSize: 18,
-            fontWeight: "bold",
-            color: colors.black
+            ...textStyle("title"),
+            color: colors.foreground
         },
         paragraph: {
-            color: colors.darkGray
+            ...textStyle("body"),
+            color: colors.muted
         },
         important: {
-            color: colors.primary,
-            fontWeight: "bold"
+            color: colors.foreground,
+            fontWeight: "700"
         },
         link: {
             flexDirection: "row",
-            gap: 5,
+            gap: 8,
             alignItems: "center",
-            backgroundColor: colors.light,
-            paddingBlock: 5,
-            paddingInline: 10,
-            borderRadius: 5
+            minHeight: 44,
+            backgroundColor: colors.surface,
+            paddingHorizontal: 16,
+            borderRadius: radius.full
         }
     });

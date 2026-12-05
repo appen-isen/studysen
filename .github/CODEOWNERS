@@ -2,10 +2,30 @@
 * @sony-level
 
 # Specific directories
+
+# Application : écrans, composants, thème, utilitaires d'interface
+/app/ @sony-level
+/components/ @sony-level
+/constants/ @sony-level
+/hooks/ @sony-level
+/providers/ @sony-level
+/lib/ @sony-level
+/assets/ @sony-level
+/docs/ @sony-level
+/__tests__/ @sony-level
+/scripts/ @sony-level
+/.github/ @sony-level
+
+# Logique métier et accès WebAurion
 /webAurion/ @dd060606
 /stores/ @dd060606
 /services/ @dd060606
+/utils/ @dd060606
+/data/ @dd060606
+
+# Code natif et cibles de plateforme
 /modules/ @BreizhHardware
 /targets/ @BreizhHardware
 /widgets/ @BreizhHardware
-/.github/ @sony-level
+/android/ @BreizhHardware
+/ios/ @BreizhHardware

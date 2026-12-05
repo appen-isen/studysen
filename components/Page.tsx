@@ -7,11 +7,21 @@ import { MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { getResponsivePadding } from "@/utils/responsive";
-import { RefreshControl, ScrollView, View, StyleSheet } from "react-native";
+import { dimensions, radius, textStyle } from "@/constants/tokens";
+import {
+    RefreshControl,
+    ScrollView,
+    View,
+    StyleSheet,
+    type StyleProp,
+    type ViewStyle
+} from "react-native";
+import { useDockSpace } from "./FloatingDock";
+import { useDockScroll } from "@/hooks/useDockScroll";
 
 export function Page(props: {
     children?: ReactNode;
-    style?: any;
+    style?: StyleProp<ViewStyle>;
     scrollable?: boolean;
     keyboardDismissMode?: "none" | "on-drag" | "interactive";
     refreshControl?: React.ReactElement<
@@ -20,9 +30,13 @@ export function Page(props: {
 }) {
     const colors = useColors();
     const pageStyles = useMemo(() => createPageStyles(colors), [colors]);
+    // Dans les onglets : place pour le dock, qui se cache au défilement
+    const dockSpace = useDockSpace();
+    const onDockScroll = useDockScroll();
     const contentStyle = [
         pageStyles.content,
         props.scrollable ? { flexGrow: 1 } : { flex: 1 },
+        dockSpace > 0 && { paddingBottom: dockSpace + 16 },
         props.style
     ];
     return (
@@ -38,6 +52,8 @@ export function Page(props: {
                 keyboardShouldPersistTaps="handled"
                 keyboardDismissMode={props.keyboardDismissMode}
                 refreshControl={props.refreshControl}
+                onScroll={dockSpace > 0 ? onDockScroll : undefined}
+                scrollEventThrottle={16}
             >
                 {props.children}
             </ScrollView>
@@ -57,24 +73,28 @@ export function PageHeader({ title, returnTo, children }: PageHeaderProps) {
     const headerStyles = useMemo(() => createHeaderStyles(colors), [colors]);
     return (
         <View style={headerStyles.container}>
+            <View style={headerStyles.titleGroup}>
             {/* Si on a un bouton de retour, on l'affiche à gauche du titre */}
             {returnTo !== undefined && (
+                // Bouton retour : icône seule (le nom de la page précédente reste lu par l'accessibilité)
                 <AnimatedPressable
                     style={headerStyles.returnButton}
                     onPress={() => {
                         setTimeout(() => router.back(), 200); // Délai de 200ms pour l'animation
                     }}
                     scale={0.9}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Retour vers ${returnTo}`}
                 >
                     <MaterialIcons
                         name="arrow-back"
-                        size={24}
-                        color={colors.black}
+                        size={22}
+                        color={colors.foreground}
                     />
-                    <Text style={headerStyles.returnText}>{returnTo}</Text>
                 </AnimatedPressable>
             )}
             <Text style={headerStyles.title}>{title}</Text>
+            </View>
             {/* On affiche le contenu */}
             {children}
         </View>
@@ -106,24 +126,25 @@ const createHeaderStyles = (colors: ColorPalette) =>
             marginTop: 20
         },
         title: {
+            ...textStyle("heading"),
             paddingBlock: 8,
-            fontSize: 24,
-            fontWeight: 700,
-            color: colors.black
+            color: colors.foreground
         },
-        returnButton: {
+        // Bouton retour : pilule à contour, 44 pt minimum
+        // Flèche retour et titre groupés à gauche
+        titleGroup: {
             flexDirection: "row",
             alignItems: "center",
-            backgroundColor: colors.card,
-            borderWidth: 1,
-            borderColor: colors.border,
-            gap: 10,
-            paddingVertical: 7,
-            paddingHorizontal: 20,
-            borderRadius: 30
+            gap: 4,
+            flexShrink: 1
         },
-        returnText: {
-            fontSize: 16,
-            fontWeight: 600
+        // Bouton retour : icône seule dans un cercle de 44 pt
+        returnButton: {
+            width: dimensions.touchTarget.ios,
+            height: dimensions.touchTarget.ios,
+            marginLeft: -10,
+            alignItems: "center",
+            justifyContent: "center",
+            borderRadius: radius.full
         }
     });
