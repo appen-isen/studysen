@@ -4,7 +4,7 @@
     "slug": "studysen",
     "version": "1.3.0",
     "orientation": "default",
-    "icon": "./assets/images/icon.png",
+    "icon": "./assets/branding/icon-dark.png",
     "scheme": "studysen",
     "userInterfaceStyle": "automatic",
     "ios": {
@@ -19,12 +19,18 @@
         "com.apple.security.application-groups": [
           "group.fr.appen.studysen"
         ]
+      },
+      "icon": {
+        "light": "./assets/branding/icon-light.png",
+        "dark": "./assets/branding/icon-dark.png",
+        "tinted": "./assets/branding/icon-dark.png"
       }
     },
     "android": {
       "adaptiveIcon": {
-        "foregroundImage": "./assets/images/adaptive-icon.png",
-        "backgroundColor": "#FFFFFF"
+        "foregroundImage": "./assets/branding/android-adaptive-foreground.png",
+        "monochromeImage": "./assets/branding/android-adaptive-monochrome.png",
+        "backgroundColor": "#000000"
       },
       "permissions": [
         "android.permission.RECEIVE_BOOT_COMPLETED",
@@ -40,7 +46,7 @@
     "web": {
       "bundler": "metro",
       "output": "static",
-      "favicon": "./assets/images/favicon.png"
+      "favicon": "./assets/branding/favicon.png"
     },
     "plugins": [
       "expo-router",
@@ -48,20 +54,23 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#ffffff",
-          "image": "./assets/images/splash-icon.png",
+          "image": "./assets/branding/splash-light.png",
+          "imageWidth": 180,
+          "resizeMode": "contain",
+          "backgroundColor": "#FFFFFF",
           "dark": {
-            "image": "./assets/images/splash-icon.png",
-            "backgroundColor": "#121212"
-          },
-          "imageWidth": 200
+            "image": "./assets/branding/splash-dark.png",
+            "imageWidth": 180,
+            "resizeMode": "contain",
+            "backgroundColor": "#000000"
+          }
         }
       ],
       [
         "expo-notifications",
         {
-          "icon": "./assets/images/notification_icon.png",
-          "color": "#ffffff",
+          "icon": "./assets/branding/notification-icon.png",
+          "color": "#000000",
           "androidMode": "default",
           "androidCollapsedTitle": "Studysen",
           "allowsNotificationsEnabled": true
@@ -112,7 +121,8 @@
         }
       ],
       "@bacons/apple-targets",
-      "expo-image"
+      "expo-image",
+      "@react-native-community/datetimepicker"
     ],
     "experiments": {
       "typedRoutes": true
