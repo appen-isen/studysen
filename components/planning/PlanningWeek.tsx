@@ -352,8 +352,8 @@ const createCalendarStyles = (colors: ColorPalette) =>
         },
         hourLabel: {
             borderTopWidth: 1,
-            borderColor: colors.lightGray,
-            color: colors.gray,
+            borderColor: colors.border,
+            color: colors.muted,
             width: "100%",
             boxSizing: "border-box",
             paddingTop: 5,
@@ -368,6 +368,7 @@ const createEventStyles = (colors: ColorPalette) =>
             position: "absolute",
             alignItems: "center",
             ...getCardStyle(colors),
+            backgroundColor: colors.background,
             borderRadius: 10,
             width: "100%",
             overflow: "hidden"
@@ -403,11 +404,11 @@ const createEventStyles = (colors: ColorPalette) =>
             textAlign: "center"
         },
         tagLight: {
-            backgroundColor: colors.light
+            backgroundColor: colors.surface
         },
         tagBlack: {
-            backgroundColor: colors.contrast,
-            color: colors.white
+            backgroundColor: colors.primary,
+            color: colors.primaryForeground
         },
         blankEvent: {
             width: "100%",

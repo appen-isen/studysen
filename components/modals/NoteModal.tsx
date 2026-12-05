@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { Text } from "../Texts";
 import { ColorPalette } from "@/constants/Colors";
 import useColors from "@/hooks/useColors";
+import { radius, textStyle } from "@/constants/tokens";
 import { Sheet } from "../Sheet";
 import { MaterialIcons } from "@expo/vector-icons";
 import { getColorFromNoteCode, getIconFromNoteCode } from "@/utils/colors";
@@ -83,40 +84,40 @@ const createPopupStyles = (colors: ColorPalette) =>
             alignItems: "center"
         },
         headerTitle: {
-            fontSize: 18,
-            fontWeight: 400
+            ...textStyle("title"),
+            flexShrink: 1
         },
         fieldTitle: {
-            fontSize: 10,
-            fontWeight: 700,
-            color: colors.gray,
-            textTransform: "uppercase"
+            ...textStyle("caption"),
+            color: colors.muted
         },
         fieldBox: {
             gap: 4,
             alignItems: "flex-start"
         },
         fieldValue: {
-            fontSize: 14,
-            fontWeight: 400
+            ...textStyle("body")
         },
+        // Étiquettes (note, coefficient...) en pilules
         fieldTag: {
-            paddingBlock: 5,
-            paddingInline: 10,
-            borderRadius: 5,
-            textAlign: "center",
-            fontSize: 12,
-            fontWeight: 600
+            ...textStyle("label"),
+            overflow: "hidden",
+            paddingVertical: 4,
+            paddingHorizontal: 12,
+            borderRadius: radius.full,
+            textAlign: "center"
         },
         fieldTagLight: {
-            backgroundColor: colors.light
+            backgroundColor: colors.surface,
+            color: colors.foreground
         },
         fieldTagBold: {
-            backgroundColor: colors.light,
-            fontWeight: 700
+            backgroundColor: colors.surface,
+            color: colors.foreground,
+            fontWeight: "700"
         },
         fieldTagBlack: {
-            backgroundColor: colors.contrast,
-            color: colors.white
+            backgroundColor: colors.primary,
+            color: colors.primaryForeground
         }
     });
