@@ -1,7 +1,9 @@
 import React, { useEffect, useRef } from "react";
-import { MaterialIcons } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
 import useColors from "@/hooks/useColors";
+import { radius } from "@/constants/tokens";
+import { AppIcon, type AppIconName } from "@/components/icons";
+import { useTheme } from "@/providers/ThemeProvider";
 import {
     AppState,
     AppStateStatus,
@@ -9,22 +11,33 @@ import {
     View,
     StyleSheet
 } from "react-native";
-import { AnimatedPressable } from "@/components/Buttons";
+import {
+    DockSpaceContext,
+    dockSpaceFor,
+    FloatingDock,
+    HIDDEN_FROM_DOCK
+} from "@/components/FloatingDock";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SideDrawerProvider } from "@/components/ProfileMenu";
 import { useSyncStore } from "@/stores/syncStore";
 import { usePostsStore } from "@/stores/clubsStore";
 import { startAutoSync, stopAutoSync } from "@/services/syncService";
 
 //Code correspondant à la bottom nav de l'application
 
-// You can explore the built-in icon families and icons on the web at https://icons.expo.fyi/
+// Icône d'onglet : pleine quand l'onglet est actif (jeu d'icônes Studysen)
 function TabBarIcon({
     name,
-    color
+    color,
+    focused
 }: {
-    name: keyof typeof MaterialIcons.glyphMap;
+    name: AppIconName;
     color: ColorValue;
+    focused: boolean;
 }) {
-    return <MaterialIcons size={28} name={name} style={{ color }} />;
+    return (
+        <AppIcon name={name} size={26} color={String(color)} filled={focused} />
+    );
 }
 
 export default function TabLayout() {
@@ -35,6 +48,8 @@ export default function TabLayout() {
     // Récupérer l'état des nouveaux posts
     const hasNewPost = usePostsStore((state) => state.hasNewPost);
     const colors = useColors();
+    const { colors: semantic } = useTheme();
+    const insets = useSafeAreaInsets();
 
     const checkAndSync = () => {
         const lastSyncDate = useSyncStore.getState().lastSyncDate;
@@ -75,27 +90,25 @@ export default function TabLayout() {
     }, []);
 
     return (
+        // Espace réservé sous le contenu des onglets pour le dock
+        <DockSpaceContext.Provider value={dockSpaceFor(insets.bottom)}>
+        {/* Panneau latéral : la page (dock compris) glisse à son ouverture */}
+        <SideDrawerProvider>
         <Tabs
+            // Dock attaché : se cache au défilement (voir components/FloatingDock.tsx)
+            tabBar={(props) => <FloatingDock {...props} />}
             screenOptions={{
-                tabBarActiveTintColor: colors.primary,
-                tabBarInactiveTintColor: colors.darkGray,
-                tabBarStyle: {
-                    backgroundColor: colors.card,
-                    borderTopColor: colors.border
-                },
-                headerShown: false,
-                tabBarButton: (props) => {
-                    const { ref: _ref, style, ...rest } = props as any;
-                    return <AnimatedPressable style={style} {...rest} />;
-                }
+                tabBarActiveTintColor: colors.foreground,
+                tabBarInactiveTintColor: colors.muted,
+                headerShown: false
             }}
         >
             <Tabs.Screen
                 name="index"
                 options={{
                     title: "Accueil",
-                    tabBarIcon: ({ color }) => (
-                        <TabBarIcon name="home" color={color} />
+                    tabBarIcon: ({ color, focused }) => (
+                        <TabBarIcon name="home" color={color} focused={focused} />
                     )
                 }}
             />
@@ -103,8 +116,12 @@ export default function TabLayout() {
                 name="planning"
                 options={{
                     title: "Cours",
-                    tabBarIcon: ({ color }) => (
-                        <TabBarIcon name="calendar-month" color={color} />
+                    tabBarIcon: ({ color, focused }) => (
+                        <TabBarIcon
+                            name="calendar"
+                            color={color}
+                            focused={focused}
+                        />
                     )
                 }}
             />
@@ -112,14 +129,22 @@ export default function TabLayout() {
                 name="clubs"
                 options={{
                     title: "Clubs",
-                    tabBarIcon: ({ color }) => (
+                    tabBarIcon: ({ color, focused }) => (
                         <View>
-                            <TabBarIcon name="celebration" color={color} />
+                            <TabBarIcon
+                                name="clubs"
+                                color={color}
+                                focused={focused}
+                            />
                             {hasNewPost && (
                                 <View
+                                    accessibilityLabel="Nouveaux posts"
                                     style={[
                                         styles.badge,
-                                        { backgroundColor: colors.primary }
+                                        {
+                                            backgroundColor: semantic.brand,
+                                            borderColor: semantic.background
+                                        }
                                     ]}
                                 />
                             )}
@@ -129,25 +154,29 @@ export default function TabLayout() {
             />
             <Tabs.Screen
                 name="settings"
-                options={{
-                    title: "Profil",
-                    tabBarIcon: ({ color }) => (
-                        <TabBarIcon name="account-circle" color={color} />
-                    )
-                }}
+                // Hors du dock : le profil s'ouvre depuis le panneau latéral (avatar).
+                // Pas de `href: null` : Expo Router renverrait alors vers l'accueil.
+                options={{ title: "Profil", tabBarItemStyle: HIDDEN_FROM_DOCK }}
             />
-            <Tabs.Screen name="notes" options={{ href: null }} />
+            <Tabs.Screen
+                name="notes"
+                options={{ title: "Notes", tabBarItemStyle: HIDDEN_FROM_DOCK }}
+            />
         </Tabs>
+        </SideDrawerProvider>
+        </DockSpaceContext.Provider>
     );
 }
 
 const styles = StyleSheet.create({
+    // Pastille "nouveaux posts" : rouge de marque, liseré de la couleur du fond
     badge: {
         position: "absolute",
-        top: -4,
-        right: -10,
+        top: -2,
+        right: -6,
         width: 12,
         height: 12,
-        borderRadius: 6
+        borderRadius: radius.full,
+        borderWidth: 2
     }
 });

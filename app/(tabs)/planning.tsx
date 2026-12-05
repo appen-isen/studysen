@@ -2,6 +2,7 @@ import { StyleSheet, View, RefreshControl } from "react-native";
 import { Text } from "@/components/Texts";
 import { ColorPalette } from "@/constants/Colors";
 import useColors from "@/hooks/useColors";
+import { textStyle } from "@/constants/tokens";
 import { useMemo, useState } from "react";
 import PlanningList from "@/components/planning/PlanningList";
 import PlanningWeek from "@/components/planning/PlanningWeek";
@@ -21,7 +22,6 @@ import EventModal from "@/components/modals/EventModal";
 import { findEvent } from "@/utils/planning";
 import { usePlanningStore } from "@/stores/webaurionStore";
 import { syncData, updatePlanning } from "@/services/syncService";
-import { SyncBadge } from "@/components/Sync";
 import { Page, PageHeader } from "@/components/Page";
 import { getResponsiveMaxWidth } from "@/utils/responsive";
 
@@ -44,13 +44,9 @@ export default function PlanningScreen() {
 
     // Fonction pour changer la semaine affichée
     const handleWeekChange = (previous: boolean) => {
-        // Calcul de la nouvelle date
-        const closestMonday = getCloserMonday(new Date());
+        // Calcul de la nouvelle date (navigation libre, semaines passées comprises)
         let newDate = new Date(selectedMonday);
         newDate.setDate(newDate.getDate() + (previous ? -7 : 7));
-        if (previous && newDate < closestMonday) {
-            newDate = closestMonday;
-        }
 
         // Mise à jour des states locaux
         setSelectedMonday(newDate);
@@ -76,7 +72,6 @@ export default function PlanningScreen() {
                 />
             }
         >
-            <SyncBadge />
 
             {/* En tête de la page */}
             <PageHeader title="Mes cours">
@@ -103,17 +98,10 @@ export default function PlanningScreen() {
                 {/* Sélecteur de semaine */}
                 <View style={timeStyles.weekBox}>
                     {/* Flèche pour reculer d'une semaine */}
-                    <AnimatedPressable
-                        onPress={() => handleWeekChange(true)}
-                        disabled={isSameWorkWeek(selectedMonday)}
-                    >
+                    <AnimatedPressable onPress={() => handleWeekChange(true)}>
                         <MaterialIcons
                             name="arrow-back"
-                            style={[
-                                timeStyles.weekArrow,
-                                isSameWorkWeek(selectedMonday) &&
-                                    timeStyles.weekArrowDisabled
-                            ]}
+                            style={timeStyles.weekArrow}
                         />
                     </AnimatedPressable>
                     {/* Texte de la semaine sélectionnée */}
@@ -136,9 +124,9 @@ export default function PlanningScreen() {
                     </AnimatedPressable>
                 </View>
 
-                {/* Sélecteur de jour */}
+                {/* Sélecteur de jour : une ligne de texte, lun → sam */}
                 <View style={timeStyles.daysBox}>
-                    {["Lun", "Mar", "Mer", "Jeu", "Ven"].map(
+                    {["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"].map(
                         (dayName, index) => {
                             const day = new Date(
                                 selectedMonday.getTime() +
@@ -244,25 +232,19 @@ const createTimeStyles = (colors: ColorPalette) =>
             display: "flex",
             justifyContent: "center",
             alignItems: "center",
-            padding: 5,
+            // 28 + 2 × 8 = 44 pt de cible tactile
+            padding: 8,
             fontSize: 28,
             textAlign: "center",
-            borderRadius: 999,
-            backgroundColor: colors.contrast,
-            color: colors.white
-        },
-        weekArrowDisabled: {
-            backgroundColor: colors.hexWithOpacity(colors.contrast, 0.5)
+            color: colors.foreground
         },
         weekText: {
-            fontSize: 18,
-            fontWeight: 600,
-            color: colors.gray
+            ...textStyle("subtitle"),
+            color: colors.muted
         },
         weekImportant: {
-            fontSize: 18,
-            fontWeight: 600,
-            color: colors.black
+            ...textStyle("subtitle"),
+            color: colors.foreground
         },
         //
         // Day selector
@@ -276,20 +258,19 @@ const createTimeStyles = (colors: ColorPalette) =>
         daysButton: {
             flex: 1
         },
+        // Jours en texte simple ; le jour choisi est coloré et souligné
         daysLabel: {
-            backgroundColor: colors.card,
-            borderWidth: 1,
-            borderColor: colors.border,
-            paddingHorizontal: 5,
-            paddingVertical: 8,
-            borderRadius: 8,
-            textAlign: "center",
-            fontSize: 12,
-            fontWeight: 600
+            ...textStyle("caption"),
+            fontWeight: "600",
+            color: colors.foreground,
+            borderBottomWidth: 2,
+            borderBottomColor: "transparent",
+            paddingHorizontal: 4,
+            paddingVertical: 10,
+            textAlign: "center"
         },
         daysLabelSelected: {
-            backgroundColor: colors.contrast,
-            borderColor: colors.contrast,
-            color: colors.white
+            color: colors.primary,
+            borderBottomColor: colors.primary
         }
     });

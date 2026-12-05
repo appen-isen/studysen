@@ -1,423 +1,289 @@
-import { StyleSheet, TouchableOpacity, View } from "react-native";
-import { Bold, Text } from "@/components/Texts";
-import { Href, useRouter } from "expo-router";
-import useSessionStore from "@/stores/sessionStore";
-import { removeSecureStoreItem } from "@/stores/secureStore";
-import { ColorPalette } from "@/constants/Colors";
-import useColors from "@/hooks/useColors";
-import { AnimatedPressable } from "@/components/Buttons";
-import { ConfirmModal, ThemeModal } from "@/components/Modals";
-import { useMemo, useState } from "react";
+import { useDockSpace } from "@/components/FloatingDock";
+import { AppIcon, type AppIconName } from "@/components/icons";
+import { UserAvatar } from "@/components/ProfileMenu";
+import { Switch } from "@/components/ui/switch";
+import { Text } from "@/components/ui/text";
+import { radius } from "@/constants/tokens";
+import { useDockScroll } from "@/hooks/useDockScroll";
+import { useLoginId, useStudentInfo } from "@/hooks/useStudentInfo";
+import { useTheme } from "@/providers/ThemeProvider";
+import useProfileStore from "@/stores/profileStore";
 import useSettingsStore from "@/stores/settingsStore";
-import { useNotesStore, usePlanningStore } from "@/stores/webaurionStore";
-import { Page } from "@/components/Page";
-import { MaterialIcons } from "@expo/vector-icons";
+import { useNotesStore } from "@/stores/webaurionStore";
+import { getSemester } from "@/utils/date";
 import {
     calculateAverage,
     filterNotesBySemester,
     groupNotesBySubject
 } from "@/utils/notes";
-import { getSemester } from "@/utils/date";
-import { unregisterDeviceForNotifications } from "@/utils/notificationConfig";
-import { getFirstLetters } from "@/utils/account";
 import { getResponsiveMaxWidth } from "@/utils/responsive";
-import { getCardStyle } from "@/constants/Styles";
-import { stopAutoSync } from "@/services/syncService";
-import { useSyncStore } from "@/stores/syncStore";
-import { usePostsStore } from "@/stores/clubsStore";
+import { useRouter } from "expo-router";
+import { ChevronLeft } from "lucide-react-native";
+import { useMemo } from "react";
+import { Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-export default function SettingsScreen() {
+// Couverture : illustration des campus ISEN Ouest (1400 × 350, rapport 4:1).
+// Pleine largeur, hauteur calculée : elle s'adapte à la taille du téléphone.
+const COVER = require("@/assets/images/profile-cover.png");
+const COVER_RATIO = 1400 / 350;
+const AVATAR_SIZE = 84;
+
+// Page Profil, sur le modèle du profil X : couverture, avatar, identité, chiffres.
+// Thème, déconnexion et réglages sont dans le panneau latéral (avatar de l'accueil).
+export default function ProfileScreen() {
     const router = useRouter();
-    const { clearSession } = useSessionStore();
-    const { clearPlanning } = usePlanningStore();
-    const { clearAlreadySyncedPlanning } = useSyncStore();
-    const { setLastSeenPostId } = usePostsStore();
-    const { clearNotes } = useNotesStore();
-    const { settings, setSettings } = useSettingsStore();
-    const colors = useColors();
-    const styles = useMemo(() => createStyles(colors), [colors]);
-    const settingStyles = useMemo(() => createSettingStyles(colors), [colors]);
+    const { colors } = useTheme();
+    const insets = useSafeAreaInsets();
+    const dockSpace = useDockSpace();
+    const onDockScroll = useDockScroll();
+    const { username, promo, campus, schoolYear } = useStudentInfo();
+    const loginId = useLoginId();
+    const notes = useNotesStore((state) => state.notes);
+    // Email WebAurion (page "Mes informations personnelles")
+    const email = useProfileStore((state) => state.email);
+    const hidePhoto = useSettingsStore(
+        (state) => state.settings.hideProfilePhoto
+    );
+    const setSettings = useSettingsStore((state) => state.setSettings);
 
-    const [selectedSemester] = useState<0 | 1>(getSemester());
-    const { notes } = useNotesStore();
-    const selectedNotes = groupNotesBySubject(
-        filterNotesBySemester(notes, selectedSemester)
-    ).sort((a, b) => b.notes.length - a.notes.length);
-    const noteAverageValue = calculateAverage(selectedNotes);
+    // Moyenne générale et nombre de notes du semestre en cours
+    const { average, gradeCount } = useMemo(() => {
+        const semesterNotes = filterNotesBySemester(notes, getSemester());
+        return {
+            average: calculateAverage(groupNotesBySubject(semesterNotes)),
+            gradeCount: semesterNotes.reduce(
+                (count, list) => count + list.notes.length,
+                0
+            )
+        };
+    }, [notes]);
 
-    // Message de confirmation pour la déconnexion
-    const [confirmVisible, setConfirmVisible] = useState(false);
-    const confirmMessage = "Êtes-vous sûr de vouloir vous déconnecter ?";
+    const displayName = username || loginId || "Étudiant";
+    const goBack = () =>
+        router.canGoBack() ? router.back() : router.navigate("/");
 
-    // Modal de choix du thème
-    const [themeModalVisible, setThemeModalVisible] = useState(false);
-    // Icône reflétant le thème actuellement sélectionné
-    const themeIcon: keyof typeof MaterialIcons.glyphMap =
-        settings.theme === "light"
-            ? "light-mode"
-            : settings.theme === "dark"
-              ? "dark-mode"
-              : "brightness-auto";
-
-    //Nom de l'utilisateur
-    const username = settings.username ?? "";
-    const firstLetters = username ? getFirstLetters(username) : "";
     return (
-        <Page style={styles.container} scrollable={true}>
-            <View style={[styles.profileView, styles.responsiveContainer]}>
-                <View style={styles.profilePart}>
-                    {/* Avatar de l'utilisateur avec les initiales */}
-                    <Text style={styles.profileAvatar}>{firstLetters}</Text>
-                    {/* Informations de l'utilisateur (Nom et campus) */}
-                    <View style={styles.profileContent}>
-                        <Text style={styles.profileName}>{username}</Text>
-                        <Text style={styles.profileCampus}>
-                            Campus de {settings.campus}
-                        </Text>
-                    </View>
-                </View>
-                {/* Actions du profil : choix du thème + déconnexion */}
-                <View style={styles.profileActions}>
-                    {/* Bouton de choix du thème */}
-                    <AnimatedPressable
-                        style={styles.profileTheme}
-                        onPress={() => setThemeModalVisible(true)}
+        <View style={[styles.screen, { backgroundColor: colors.background }]}>
+            <ScrollView
+                contentContainerStyle={{ paddingBottom: dockSpace + 24 }}
+                onScroll={onDockScroll}
+                scrollEventThrottle={16}
+            >
+                {/* Couverture : campus ISEN Ouest, pleine largeur, proportions conservées.
+                Le bouton retour est posé dessus, comme sur X */}
+                <View style={{ paddingTop: insets.top }}>
+                    <Image
+                        source={COVER}
+                        style={styles.cover}
+                        resizeMode="contain"
+                        accessible
+                        accessibilityLabel="ISEN Ouest : campus de Brest, Rennes, Nantes, Caen et Paris"
+                    />
+                    <Pressable
+                        onPress={goBack}
+                        hitSlop={8}
+                        accessibilityRole="button"
+                        accessibilityLabel="Retour"
+                        style={[styles.backButton, { top: insets.top + 8 }]}
                     >
-                        <MaterialIcons
-                            name={themeIcon}
-                            style={styles.profileThemeIcon}
+                        <ChevronLeft
+                            size={22}
+                            color="#FFFFFF"
+                            strokeWidth={2.5}
                         />
-                    </AnimatedPressable>
-                    {/* Bouton de déconnexion */}
-                    <AnimatedPressable
-                        style={styles.profileLogout}
-                        onPress={() => setConfirmVisible(true)}
-                    >
-                        <MaterialIcons
-                            name="logout"
-                            style={styles.profileLogoutIcon}
-                        />
-                    </AnimatedPressable>
+                    </Pressable>
                 </View>
-            </View>
-            <View style={[styles.section, styles.responsiveContainer]}>
-                <Text style={styles.sectionTitle}>Mon profil étudiant</Text>
-                <TouchableOpacity
-                    style={[
-                        settingStyles.container,
-                        settingStyles.verticalContainer
-                    ]}
-                    onPress={() => router.push("/notes")}
+
+                <View
+                    style={[styles.body, { maxWidth: getResponsiveMaxWidth() }]}
                 >
-                    <View style={settingStyles.subContainer}>
-                        <MaterialIcons
-                            name="school"
+                    {/* Avatar qui chevauche la couverture ; à sa droite, comme
+                    le bouton "Edit profile" de X, le switch qui masque la photo */}
+                    <View style={styles.avatarRow}>
+                        <View
                             style={[
-                                settingStyles.icon,
-                                { alignSelf: "flex-start", marginTop: 5 }
+                                styles.avatarRing,
+                                { borderColor: colors.background }
                             ]}
-                        />
-                        <View>
-                            <Text style={settingStyles.title}>Mes Notes</Text>
-                            <Text style={settingStyles.text}>
-                                Accédez à vos <Bold>notes</Bold> et vos
-                                <Bold> moyennes</Bold>
+                        >
+                            <UserAvatar size={AVATAR_SIZE} />
+                        </View>
+                        <View style={styles.photoToggle}>
+                            <Text variant="bodySmall" tone="muted">
+                                Masquer ma photo
                             </Text>
-                            <Text style={settingStyles.text}>
-                                organisées par
-                                <Bold> semestre</Bold>.
-                            </Text>
-                            <View style={settingStyles.field}>
-                                <Text style={settingStyles.fieldTitle}>
-                                    Moyenne Générale
-                                </Text>
-                                <Text style={settingStyles.fieldValue}>
-                                    {noteAverageValue}
-                                </Text>
-                            </View>
+                            <Switch
+                                checked={hidePhoto}
+                                onCheckedChange={(checked) =>
+                                    setSettings("hideProfilePhoto", checked)
+                                }
+                                hitSlop={8}
+                                accessibilityLabel="Masquer ma photo de profil"
+                            />
                         </View>
                     </View>
-                    <View style={settingStyles.action}>
-                        <MaterialIcons
-                            style={settingStyles.actionIcon}
-                            name="arrow-forward"
-                        />
-                        <Text style={settingStyles.actionText}>
-                            Voir le détail
+
+                    {/* Identité */}
+                    <View style={styles.identity}>
+                        <Text variant="title" numberOfLines={2}>
+                            {displayName}
                         </Text>
+                        {loginId && loginId !== displayName && (
+                            <Text variant="body" tone="muted">
+                                @{loginId}
+                            </Text>
+                        )}
                     </View>
-                </TouchableOpacity>
-            </View>
-            <View style={[styles.section, styles.responsiveContainer]}>
-                <Text style={styles.sectionTitle}>Paramètres</Text>
-                {/* Les paramètres */}
-                <SettingsNav
-                    title="Notifications"
-                    text={
-                        <>
-                            Soyez informés de la <Bold>salle</Bold>, de l&apos;
-                            <Bold>heure</Bold> et de la <Bold>matière</Bold>{" "}
-                            avant votre cours.
-                        </>
-                    }
-                    icon="notifications-active"
-                    route={"/notifications"}
-                />
-                <SettingsNav
-                    title="Signaler un problème"
-                    text={
-                        <>
-                            Des <Bold>problèmes</Bold> lors de
-                            l&apos;utilisation de l&apos;application ?{" "}
-                            <Bold>Contactez</Bold> nous !
-                        </>
-                    }
-                    icon="bug-report"
-                    route={"/contact"}
-                />
-                <SettingsNav
-                    title="Application"
-                    text={
-                        <>
-                            Plus d&apos;informations sur l&apos;
-                            <Bold>application</Bold> et l&apos;
-                            <Bold>équipe</Bold> derrière celle-ci.
-                        </>
-                    }
-                    icon="apps"
-                    route={"/credits"}
-                />
-            </View>
 
-            {/* Modal de confirmation */}
-            <ConfirmModal
-                visible={confirmVisible}
-                message={confirmMessage}
-                setVisible={(visible) => setConfirmVisible(visible)}
-                onConfirm={() => {
-                    // Lors de la déconnexion, on supprime les données de l'utilisateur
-                    clearSession();
-                    clearPlanning();
-                    clearAlreadySyncedPlanning();
-                    clearNotes();
-                    setLastSeenPostId(null);
-                    removeSecureStoreItem("username");
-                    removeSecureStoreItem("password");
-                    unregisterDeviceForNotifications();
-                    stopAutoSync();
-                    router.replace("/login");
-                }}
-            />
+                    {/* Promo, campus, année scolaire */}
+                    <View style={styles.meta}>
+                        <MetaItem
+                            icon="school"
+                            label={promo ?? "Étudiant ISEN"}
+                        />
+                        <MetaItem
+                            icon="location"
+                            label={`Campus de ${campus}`}
+                        />
+                        {schoolYear && (
+                            <MetaItem icon="calendar" label={schoolYear} />
+                        )}
+                        {email && <MetaItem icon="messages" label={email} />}
+                    </View>
 
-            {/* Modal de choix du thème */}
-            <ThemeModal
-                visible={themeModalVisible}
-                setVisible={setThemeModalVisible}
-                value={settings.theme}
-                onSelect={(value) => setSettings("theme", value)}
-            />
-        </Page>
+                    {/* Chiffres, comme Following / Followers ; l'icône
+                    "Mes notes" est à l'extrémité droite de la ligne */}
+                    <Pressable
+                        onPress={() => router.navigate("/notes")}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Moyenne générale ${average}, ${gradeCount} notes. Ouvrir mes notes`}
+                        style={styles.stats}
+                    >
+                        <Text variant="bodySmall" tone="muted">
+                            <Text variant="label">{average}</Text> Moyenne
+                        </Text>
+                        <Text variant="bodySmall" tone="muted">
+                            <Text variant="label">{gradeCount}</Text>{" "}
+                            {gradeCount > 1 ? "Notes" : "Note"}
+                        </Text>
+                        <View style={styles.statsIcon}>
+                            <AppIcon
+                                name="school"
+                                size={20}
+                                color={colors.mutedForeground}
+                            />
+                        </View>
+                    </Pressable>
+                </View>
+
+                {/* Trait pleine largeur sous les chiffres, comme sous les onglets de X */}
+                <View
+                    style={[styles.divider, { backgroundColor: colors.border }]}
+                />
+                <Text variant="body" tone="muted" style={styles.empty}>
+                    Aucune activité récente
+                </Text>
+            </ScrollView>
+        </View>
     );
 }
 
-function SettingsNav(props: {
-    title: string;
-    text: React.JSX.Element;
-    icon: keyof typeof MaterialIcons.glyphMap;
-    route: Href;
-}) {
-    const { title, text, icon, route } = props;
-    const router = useRouter();
-    const colors = useColors();
-    const settingStyles = useMemo(() => createSettingStyles(colors), [colors]);
+// Information courte précédée d'une icône (ligne "métier · lien · inscription" de X)
+function MetaItem({ icon, label }: { icon: AppIconName; label: string }) {
+    const { colors } = useTheme();
     return (
-        <TouchableOpacity
-            style={[settingStyles.container, settingStyles.horizontalContainer]}
-            onPress={() => router.push(route)}
-        >
-            <MaterialIcons name={icon} style={settingStyles.icon} />
-            <View style={settingStyles.content}>
-                <Text style={settingStyles.title}>{title}</Text>
-                <Text style={settingStyles.text}>{text}</Text>
-            </View>
-            <View style={[settingStyles.action, settingStyles.actionCentered]}>
-                <MaterialIcons
-                    style={settingStyles.actionIcon}
-                    name="arrow-forward"
-                />
-            </View>
-        </TouchableOpacity>
+        <View style={styles.metaItem}>
+            <AppIcon name={icon} size={16} color={colors.mutedForeground} />
+            <Text variant="bodySmall" tone="muted">
+                {label}
+            </Text>
+        </View>
     );
 }
 
-const createStyles = (colors: ColorPalette) =>
-    StyleSheet.create({
-        container: {
-            gap: 25
-        },
-        responsiveContainer: {
-            width: "100%",
-            alignSelf: "center",
-            maxWidth: getResponsiveMaxWidth()
-        },
-        //
-        // Profile
-        //
-        profileView: {
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
-            ...getCardStyle(colors),
-            borderRadius: 999,
-            padding: 15
-        },
-        profilePart: {
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 15
-        },
-        profileAvatar: {
-            textAlign: "center",
-            textAlignVertical: "center",
-            fontSize: 18,
-            fontWeight: "bold",
-            padding: 12,
-            borderRadius: 999,
-            backgroundColor: colors.primary,
-            color: colors.white
-        },
-        profileContent: {
-            alignItems: "flex-start"
-        },
-        profileName: {
-            fontSize: 16,
-            fontWeight: 600,
-            textAlign: "center"
-        },
-        profileCampus: {
-            fontSize: 10,
-            textAlign: "center",
-            maxWidth: "100%",
-            wordWrap: "break-word"
-        },
-        profileActions: {
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 10
-        },
-        profileTheme: {
-            borderRadius: 999,
-            backgroundColor: colors.light
-        },
-        profileThemeIcon: {
-            padding: 10,
-            textAlign: "center",
-            textAlignVertical: "center",
-            fontSize: 20,
-            color: colors.darkGray
-        },
-        profileLogout: {
-            borderRadius: 999,
-            backgroundColor: colors.hexWithOpacity(colors.primary, 0.1)
-        },
-        profileLogoutIcon: {
-            padding: 10,
-            textAlign: "center",
-            textAlignVertical: "center",
-            fontSize: 20,
-            color: colors.primary
-        },
-        //
-        // Settings
-        //
-        section: {
-            gap: 10
-        },
-        sectionTitle: {
-            color: colors.gray,
-            fontSize: 12,
-            fontWeight: 700,
-            textTransform: "uppercase"
-        }
-    });
-
-const createSettingStyles = (colors: ColorPalette) =>
-    StyleSheet.create({
-        //
-        // Setting navigation style
-        //
-        container: {
-            ...getCardStyle(colors),
-            padding: 15,
-            gap: 15
-        },
-        horizontalContainer: {
-            flexDirection: "row",
-            justifyContent: "space-between"
-        },
-        verticalContainer: {
-            alignItems: "flex-start"
-        },
-        subContainer: {
-            flexDirection: "row",
-            gap: 15
-        },
-        icon: {
-            fontSize: 20,
-            backgroundColor: colors.light,
-            color: colors.darkGray,
-            alignSelf: "center",
-            padding: 5,
-            borderRadius: 10,
-            textAlign: "center",
-            textAlignVertical: "center"
-        },
-        content: {
-            flex: 1,
-            gap: 5
-        },
-        title: {
-            fontSize: 18,
-            fontWeight: 600
-        },
-        text: {
-            color: colors.darkGray,
-            fontWeight: 400
-        },
-        action: {
-            flexDirection: "row",
-            borderRadius: 5,
-            backgroundColor: colors.primary,
-            padding: 5,
-            gap: 5,
-            justifyContent: "center",
-            alignItems: "center"
-        },
-        actionCentered: {
-            alignSelf: "center"
-        },
-        actionIcon: {
-            fontSize: 20,
-            color: colors.white,
-            textAlign: "center",
-            textAlignVertical: "center"
-        },
-        actionText: {
-            fontSize: 12,
-            color: colors.white,
-            fontWeight: 600,
-            marginRight: 10
-        },
-        field: {
-            marginTop: 10
-        },
-        fieldTitle: {
-            fontSize: 12,
-            color: colors.gray,
-            fontWeight: "bold",
-            textTransform: "uppercase"
-        },
-        fieldValue: {
-            fontSize: 24
-        }
-    });
+const styles = StyleSheet.create({
+    screen: {
+        flex: 1
+    },
+    // Bouton retour rond posé sur la couverture : fond sombre translucide,
+    // flèche blanche, lisible quelle que soit l'illustration (comme sur X)
+    backButton: {
+        position: "absolute",
+        left: 12,
+        width: 36,
+        height: 36,
+        borderRadius: radius.full,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: "rgba(15, 20, 25, 0.6)"
+    },
+    divider: {
+        height: StyleSheet.hairlineWidth,
+        marginTop: 12
+    },
+    // Fil vide sous le profil
+    empty: {
+        textAlign: "center",
+        marginTop: 32,
+        paddingHorizontal: 16
+    },
+    // Pleine largeur, hauteur = largeur / 4 (proportions de l'illustration)
+    cover: {
+        width: "100%",
+        height: undefined,
+        aspectRatio: COVER_RATIO,
+        backgroundColor: "#FFFFFF"
+    },
+    body: {
+        width: "100%",
+        alignSelf: "center",
+        paddingHorizontal: 16
+    },
+    // Ligne sous la couverture : avatar à gauche, switch de visibilité à droite
+    avatarRow: {
+        flexDirection: "row",
+        justifyContent: "space-between",
+        alignItems: "flex-end"
+    },
+    avatarRing: {
+        alignSelf: "flex-start",
+        marginTop: -(AVATAR_SIZE / 2 + 4),
+        borderWidth: 4,
+        borderRadius: radius.full
+    },
+    photoToggle: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8
+    },
+    identity: {
+        marginTop: 12,
+        gap: 2
+    },
+    meta: {
+        flexDirection: "row",
+        flexWrap: "wrap",
+        columnGap: 16,
+        rowGap: 6,
+        marginTop: 12
+    },
+    metaItem: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 4
+    },
+    stats: {
+        flexDirection: "row",
+        flexWrap: "wrap",
+        columnGap: 16,
+        rowGap: 4,
+        marginTop: 12,
+        minHeight: 32,
+        alignItems: "center"
+    },
+    // Pousse l'icône "Mes notes" à l'extrémité droite de la ligne de chiffres
+    statsIcon: {
+        marginLeft: "auto"
+    }
+});
