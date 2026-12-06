@@ -4,6 +4,11 @@ import type {
     Unavailability,
     UnavailabilityFormInfo
 } from "./AbsenceUtils";
+import type {
+    EventField,
+    EventFormInfo,
+    InternationalPeriod
+} from "./InternationalUtils";
 import { getSemesterFromCode } from "@/utils/notes";
 import { NotesList, PlanningEvent } from "./types";
 import { mergePlanning } from "@/utils/planning";
@@ -861,15 +866,25 @@ export function generateDemoAbsences(): AbsencesReport {
     return { absences, total: absences.length, totalDuration: "7:30" };
 }
 
-export function generateDemoUnavailability(): Unavailability {
-    const day = demoDay(60).label;
-    return {
-        start: `${day} 08:00`,
-        end: `${day} 19:00`,
-        reason: "Autre",
-        comment: "Forum entreprises",
-        proof: null
-    };
+export function generateDemoUnavailabilities(): Unavailability[] {
+    const recent = demoDay(3).label;
+    const older = demoDay(60).label;
+    return [
+        {
+            start: `${recent} 08:00`,
+            end: `${recent} 12:00`,
+            reason: "En cours de validation",
+            comment: "Rendez-vous médical",
+            proof: "certificat.pdf"
+        },
+        {
+            start: `${older} 08:00`,
+            end: `${older} 19:00`,
+            reason: "Autre",
+            comment: "Forum entreprises",
+            proof: null
+        }
+    ];
 }
 
 // Mêmes champs obligatoires que le formulaire ISEN Ouest
@@ -888,4 +903,87 @@ export const DEMO_UNAVAILABILITY_FORM: UnavailabilityFormInfo = {
     description: "",
     proofDescription: "",
     evaluationLabel: "Une évaluation est planifiée pendant mon indisponibilité"
+};
+
+// Mes expériences internationales (mode démo)
+export function generateDemoInternationalPeriods(): InternationalPeriod[] {
+    return [
+        {
+            id: "demo-intl-1",
+            frame: "Stage M1",
+            country: "Irlande",
+            weeks: "12",
+            period: "02/06/2026 - 29/08/2026",
+            accepted: "yes",
+            validated: "yes",
+            documents: "Convention de stage"
+        },
+        {
+            id: "demo-intl-2",
+            frame: "S8 Académique",
+            country: "Japon",
+            weeks: "18",
+            period: "26/01/2027 - 31/05/2027",
+            accepted: "unknown",
+            validated: "unknown",
+            documents: ""
+        }
+    ];
+}
+
+const demoField = (
+    name: string,
+    label: string,
+    kind: EventField["kind"],
+    extra: Partial<EventField> = {}
+): EventField => ({
+    name,
+    focusName: null,
+    label,
+    kind,
+    role: null,
+    required: true,
+    options: [],
+    section: "",
+    ...extra
+});
+
+export const DEMO_INTERNATIONAL_FORM: EventFormInfo = {
+    proofLabel: "Justificatif (convention, contrat, attestation des hôtes...)",
+    acceptsProof: true,
+    fields: [
+        demoField("campus", "Mon campus", "select", {
+            options: [
+                { value: "brest", label: "BREST" },
+                { value: "nantes", label: "NANTES" },
+                { value: "rennes", label: "RENNES" }
+            ]
+        }),
+        demoField("start", "Début", "date", {
+            role: "start",
+            section: "Dates"
+        }),
+        demoField("end", "Fin", "date", { role: "end", section: "Dates" }),
+        demoField("weeks", "Durée (en semaines)", "text", {
+            role: "weeks",
+            section: "Dates"
+        }),
+        demoField("details", "Détails sur l'expérience", "textarea", {
+            section: "Description"
+        }),
+        demoField("frame", "Dans quel cadre ?", "select", {
+            section: "Description",
+            options: [
+                { value: "m1", label: "Stage M1" },
+                { value: "s8", label: "S8 Académique" }
+            ]
+        }),
+        demoField("country", "Pays", "select", {
+            section: "Description",
+            options: [
+                { value: "ie", label: "Irlande" },
+                { value: "jp", label: "Japon" }
+            ]
+        })
+    ]
 };
