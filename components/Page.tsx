@@ -137,10 +137,17 @@ function useKeyboardAvoidance(enabled: boolean) {
 type PageHeaderProps = {
     title: string;
     returnTo?: string;
+    // Retour vers une page précise (entre onglets, « retour » mène à l'accueil)
+    onBack?: () => void;
     children?: ReactNode;
 };
 
-export function PageHeader({ title, returnTo, children }: PageHeaderProps) {
+export function PageHeader({
+    title,
+    returnTo,
+    onBack,
+    children
+}: PageHeaderProps) {
     const router = useRouter();
     const colors = useColors();
     const headerStyles = useMemo(() => createHeaderStyles(colors), [colors]);
@@ -153,7 +160,16 @@ export function PageHeader({ title, returnTo, children }: PageHeaderProps) {
                     <AnimatedPressable
                         style={headerStyles.returnButton}
                         onPress={() => {
-                            setTimeout(() => router.back(), 200); // Délai de 200ms pour l'animation
+                            setTimeout(
+                                onBack ??
+                                    // Sans page précédente (app rouverte sur
+                                    // cette page, onglet...) : retour à l'accueil
+                                    (() =>
+                                        router.canGoBack()
+                                            ? router.back()
+                                            : router.navigate("/")),
+                                200
+                            ); // Délai de 200ms pour l'animation
                         }}
                         scale={0.9}
                         accessibilityRole="button"

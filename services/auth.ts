@@ -1,6 +1,7 @@
 import { usePostsStore } from "@/stores/clubsStore";
 import useProfileStore from "@/stores/profileStore";
 import useAbsencesStore from "@/stores/absencesStore";
+import useInternationalStore from "@/stores/internationalStore";
 import useNotificationsInbox from "@/stores/notificationsInboxStore";
 import { removeSecureStoreItem } from "@/stores/secureStore";
 import useSessionStore from "@/stores/sessionStore";
@@ -21,6 +22,8 @@ export function logout() {
     useProfileStore.getState().clearProfile();
     // Absences et indisponibilités WebAurion
     useAbsencesStore.getState().clearAbsences();
+    // Brouillon de période à l'international
+    useInternationalStore.getState().clearDraft();
     // Historique des notifications reçues
     useNotificationsInbox.getState().clear();
     removeSecureStoreItem("username");

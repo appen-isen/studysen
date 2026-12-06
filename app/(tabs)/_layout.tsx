@@ -162,6 +162,21 @@ export default function TabLayout() {
                 name="notes"
                 options={{ title: "Notes", tabBarItemStyle: HIDDEN_FROM_DOCK }}
             />
+            {/* Mes expériences internationales : pages pleines, ouvertes depuis le panneau latéral */}
+            <Tabs.Screen
+                name="international"
+                options={{
+                    title: "International",
+                    tabBarItemStyle: HIDDEN_FROM_DOCK
+                }}
+            />
+            <Tabs.Screen
+                name="international-new"
+                options={{
+                    title: "Partir à l'international",
+                    tabBarItemStyle: HIDDEN_FROM_DOCK
+                }}
+            />
         </Tabs>
         </SideDrawerProvider>
         </DockSpaceContext.Provider>

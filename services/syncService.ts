@@ -170,13 +170,14 @@ export async function updateAbsences(force = false): Promise<boolean> {
     }
     try {
         // Relecture demandée par l'utilisateur : passe devant la synchro de fond
-        const { report, unavailability } = await session.fetchAbsencesOverview({
-            urgent: force
-        });
+        const { report, unavailabilities } =
+            await session.fetchAbsencesOverview({
+                urgent: force
+            });
         const store = useAbsencesStore.getState();
         const fresh = store.applyReport(report);
-        if (unavailability !== undefined)
-            store.setUnavailability(unavailability);
+        if (unavailabilities !== undefined)
+            store.setUnavailabilities(unavailabilities);
         // Une absence déjà justifiée n'appelle aucune action
         for (const absence of fresh) {
             if (absence.kind !== "justified") await notifyNewAbsence(absence);
