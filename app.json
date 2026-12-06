@@ -123,7 +123,8 @@
       ],
       "@bacons/apple-targets",
       "expo-image",
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      "expo-background-task"
     ],
     "experiments": {
       "typedRoutes": true
