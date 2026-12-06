@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.1](https://github.com/appen-isen/studysen/compare/1.5.0...1.5.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* **ci:** replace release tags with signed tags atomically ([6267780](https://github.com/appen-isen/studysen/commit/6267780148857ee7736adedb066b4b63bc588121))
+
 ## [1.5.0](https://github.com/appen-isen/studysen/compare/1.4.1...1.5.0) (2026-12-06)
 
 
