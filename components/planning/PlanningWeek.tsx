@@ -10,6 +10,7 @@ import {
 } from "@/utils/planning";
 import {
     formatDateToLocalTime,
+    getParisHourFraction,
     getWorkdayFromOffset,
     WEEK_DAY_LABELS
 } from "@/utils/date";
@@ -46,11 +47,6 @@ type EventMeta = {
     end: number;
     column: number;
 };
-
-function getHourFractionFromTimestamp(timestamp: number) {
-    const date = new Date(timestamp);
-    return date.getHours() + date.getMinutes() / 60 + date.getSeconds() / 3600;
-}
 
 function positionDayEvents(
     events: PlanningEvent[] = [],
@@ -97,7 +93,7 @@ function positionDayEvents(
                 durationInHours * pixelPerHour,
                 MIN_EVENT_HEIGHT
             );
-            const startHour = getHourFractionFromTimestamp(meta.start);
+            const startHour = getParisHourFraction(meta.start);
             const offsetInHours = Math.max(0, startHour - HOURS[0]);
             const top = offsetInHours * pixelPerHour;
             const height = Math.min(rawHeight, Math.max(totalHeight - top, 0));

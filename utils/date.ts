@@ -71,6 +71,21 @@ export function formatDateToLocalTime(dateISO: string): string {
     return formatter.format(date);
 }
 
+const parisTimeFormatter = new Intl.DateTimeFormat("fr-FR", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone: "Europe/Paris"
+});
+
+// Heure décimale à Paris (8h30 -> 8.5), quel que soit le fuseau du téléphone.
+export function getParisHourFraction(timestamp: number): number {
+    const parts = parisTimeFormatter.formatToParts(new Date(timestamp));
+    const value = (type: string) =>
+        Number(parts.find((part) => part.type === type)?.value ?? 0);
+    return value("hour") + value("minute") / 60;
+}
+
 // Fonction pour obtenir un libellé de jour relatif
 export function getRelativeDayLabel(
     date: Date,
