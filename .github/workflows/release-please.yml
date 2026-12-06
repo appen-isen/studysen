@@ -93,8 +93,6 @@ jobs:
           {
             echo "### Release $VERSION publiée (tag \`$TAG\`)"
             echo ""
-            echo "Tag annoté **signé GPG** si GPG_PRIVATE_KEY est configurée (badge Verified), sinon tag léger API."
-            echo ""
             echo "Builds natifs et soumission aux stores : workflow EAS \`production.yml\`, déclenché par le tag"
             echo "https://expo.dev/accounts/appen/projects/studysen/workflows"
           } >> "$GITHUB_STEP_SUMMARY"
