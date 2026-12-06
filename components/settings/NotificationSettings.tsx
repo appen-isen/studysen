@@ -140,6 +140,7 @@ export function NotificationSettings() {
         settings.clubsNotifications ||
         settings.absenceNotifications ||
         settings.noteNotifications ||
+        settings.planningNotifications ||
         settings.absenceReminders ||
         (festiveSeason && settings.seasonalGreetings);
 
@@ -149,6 +150,7 @@ export function NotificationSettings() {
         setSettings("notificationsEnabled", enabled);
         setSettings("absenceNotifications", enabled);
         setSettings("noteNotifications", enabled);
+        setSettings("planningNotifications", enabled);
         toggleClubs(enabled);
         toggleReminders(enabled);
         toggleGreetings(enabled);
@@ -225,6 +227,15 @@ export function NotificationSettings() {
                 label="Clubs"
                 checked={settings.clubsNotifications}
                 onChange={toggleClubs}
+            />
+            <Separator />
+            <SwitchRow
+                label="Changements de planning"
+                description="Cours déplacé, changement de salle, cours ajouté ou retiré."
+                checked={settings.planningNotifications}
+                onChange={(enabled) =>
+                    setSettings("planningNotifications", enabled)
+                }
             />
             <Separator />
             <SwitchRow

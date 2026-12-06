@@ -15,7 +15,13 @@ import { Icon } from "@/components/ui/icon";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Text } from "@/components/ui/text";
 import { useTheme } from "@/providers/ThemeProvider";
+import useCacheStore from "@/stores/cacheStore";
 import useSessionStore from "@/stores/sessionStore";
+import {
+    getInternationalFormInfo,
+    getInternationalPeriods,
+    prefetch
+} from "@/services/webaurionCache";
 import { getResponsiveMaxWidth } from "@/utils/responsive";
 import { getUserErrorMessage } from "@/webAurion/api/errors";
 import type { InternationalPeriod } from "@/webAurion/utils/InternationalUtils";
@@ -25,35 +31,44 @@ export default function International() {
     const router = useRouter();
     const { colors } = useTheme();
     const session = useSessionStore((state) => state.session);
-    const [periods, setPeriods] = useState<InternationalPeriod[] | null>(null);
-    const [refreshing, setRefreshing] = useState(false);
+    // Dernière liste connue, affichée tout de suite ; mise à jour en fond
+    const periods = useCacheStore(
+        (state) => state.entries.internationalPeriods?.data ?? null
+    );
+    // Relecture en fond (liste visible) / tirer pour rafraîchir
+    const [updating, setUpdating] = useState(false);
+    const [pulling, setPulling] = useState(false);
     const [error, setError] = useState("");
 
-    const load = useCallback(async () => {
-        if (!session) return;
-        setRefreshing(true);
-        try {
-            setPeriods(
-                await session.fetchInternationalPeriods({ urgent: true })
-            );
-            setError("");
-        } catch (cause) {
-            console.warn("International periods unavailable:", cause);
-            setError(
-                getUserErrorMessage(
-                    cause,
-                    "Vos périodes n'ont pas pu être chargées. Tirez pour réessayer."
-                )
-            );
-        } finally {
-            setRefreshing(false);
-        }
-    }, [session]);
+    const load = useCallback(
+        async ({ force = false } = {}) => {
+            if (!session) return;
+            setUpdating(true);
+            try {
+                await getInternationalPeriods({ force });
+                setError("");
+            } catch (cause) {
+                console.warn("International periods unavailable:", cause);
+                setError(
+                    getUserErrorMessage(
+                        cause,
+                        "Vos périodes n'ont pas pu être mises à jour. Tirez pour réessayer."
+                    )
+                );
+            } finally {
+                setUpdating(false);
+                setPulling(false);
+            }
+        },
+        [session]
+    );
 
-    // Relecture à chaque retour sur la page (après une déclaration, par exemple)
+    // Relecture à chaque retour sur la page, et préchargement du formulaire
+    // « Nouvelle période » pour qu'il s'ouvre sans attente
     useFocusEffect(
         useCallback(() => {
             void load();
+            prefetch(getInternationalFormInfo);
         }, [load])
     );
 
@@ -62,8 +77,11 @@ export default function International() {
             scrollable
             refreshControl={
                 <RefreshControl
-                    refreshing={refreshing && !!periods}
-                    onRefresh={load}
+                    refreshing={pulling}
+                    onRefresh={() => {
+                        setPulling(true);
+                        void load({ force: true });
+                    }}
                     colors={[colors.primary]}
                     tintColor={colors.primary}
                 />
@@ -113,10 +131,18 @@ export default function International() {
                 </View>
 
                 <View className="gap-3">
-                    <Text variant="subtitle">Mes périodes réalisées</Text>
+                    <View className="flex-row items-center justify-between gap-3">
+                        <Text variant="subtitle">Mes périodes réalisées</Text>
+                        {/* Mise à jour discrète : la liste reste affichée */}
+                        {updating && !pulling && periods !== null && (
+                            <Text variant="caption" tone="muted">
+                                Mise à jour…
+                            </Text>
+                        )}
+                    </View>
                     {!!error && <Text tone="destructive">{error}</Text>}
                     {periods === null ? (
-                        refreshing ? (
+                        updating ? (
                             <ListSkeleton />
                         ) : null
                     ) : periods.length === 0 ? (
