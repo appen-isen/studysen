@@ -49,31 +49,21 @@ export function Sheet(props: SheetProps) {
             presentationStyle="overFullScreen"
         >
             <GestureHandlerRootView style={styles.overlay}>
-                {/* Fond flouté comme à l'ouverture du panneau latéral
-                (BlurView iOS, voile en repli) ; un appui ferme la feuille */}
+                {/* Fond flouté (BlurView iOS) et assombri ; un appui ferme la feuille */}
                 <Pressable
                     style={StyleSheet.absoluteFill}
                     onPress={() => props.setVisible(false)}
                     accessibilityRole="button"
                     accessibilityLabel="Fermer"
                 >
-                    {NativeBlur ? (
+                    {NativeBlur && (
                         <NativeBlur
                             intensity={24}
                             tint={isDark ? "dark" : "light"}
                             style={StyleSheet.absoluteFill}
                         />
-                    ) : (
-                        <View
-                            style={[
-                                StyleSheet.absoluteFill,
-                                {
-                                    backgroundColor: colors.background,
-                                    opacity: 0.6
-                                }
-                            ]}
-                        />
                     )}
+                    <View style={[StyleSheet.absoluteFill, styles.scrim]} />
                 </Pressable>
                 {/* La feuille monte depuis le bas de l'écran à l'ouverture
                 et se referme en glissant vers le bas */}
@@ -83,7 +73,9 @@ export function Sheet(props: SheetProps) {
                     enablePanDownToClose
                     onClose={() => props.setVisible(false)}
                     backgroundStyle={{
-                        backgroundColor: colors.background,
+                        backgroundColor: isDark
+                            ? colors.card
+                            : colors.background,
                         borderTopLeftRadius: radius.lg,
                         borderTopRightRadius: radius.lg
                     }}
@@ -102,5 +94,8 @@ const styles = StyleSheet.create({
     overlay: {
         position: "absolute",
         inset: 0
+    },
+    scrim: {
+        backgroundColor: "rgba(0, 0, 0, 0.5)"
     }
 });
