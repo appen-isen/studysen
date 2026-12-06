@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.1](https://github.com/appen-isen/studysen/compare/1.4.0...1.4.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* Pin Node.js 24.23.0 for all EAS build profiles ([32e9219](https://github.com/appen-isen/studysen/commit/32e9219c9be582579d97b28bf9877ade4f1b295d))
+
 ## [1.4.0](https://github.com/appen-isen/studysen/compare/1.3.0...1.4.0) (2026-12-05)
 
 
