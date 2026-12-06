@@ -4,9 +4,13 @@ import { useRouter } from "expo-router";
 import {
     ArrowRight,
     CalendarPlus,
+    CircleCheck,
+    CircleX,
+    Clock,
     Eye,
     EyeOff,
-    Paperclip
+    Paperclip,
+    type LucideIcon
 } from "lucide-react-native";
 import { Page, PageHeader } from "@/components/Page";
 import { Button } from "@/components/ui/button";
@@ -40,7 +44,9 @@ export default function Absences() {
     const { colors } = useTheme();
     const session = useSessionStore((state) => state.session);
     const report = useAbsencesStore((state) => state.report);
-    const unavailability = useAbsencesStore((state) => state.unavailability);
+    const unavailabilities = useAbsencesStore(
+        (state) => state.unavailabilities
+    );
     const submittedIds = useAbsencesStore((state) => state.submittedIds);
     const hidden = useSettingsStore((state) => state.settings.hideAbsences);
     const setSettings = useSettingsStore((state) => state.setSettings);
@@ -199,10 +205,15 @@ export default function Absences() {
                         </Button>
                         {loading ? (
                             <ListSkeleton />
-                        ) : unavailability ? (
-                            <UnavailabilityCard
-                                unavailability={unavailability}
-                            />
+                        ) : unavailabilities && unavailabilities.length > 0 ? (
+                            <View className="gap-3">
+                                {unavailabilities.map((item, index) => (
+                                    <UnavailabilityCard
+                                        key={`${item.start}-${item.end}-${index}`}
+                                        unavailability={item}
+                                    />
+                                ))}
+                            </View>
                         ) : (
                             <Text tone="muted">
                                 Aucune indisponibilité déclarée.
@@ -296,6 +307,45 @@ function AbsenceRow({
     );
 }
 
+type RequestStatus = {
+    label: string;
+    icon: LucideIcon;
+    tone: "success" | "destructive" | "muted";
+    iconClass: string;
+};
+
+// Statut en un mot, d'après la colonne de statut ou le motif fixé par l'ISEN
+// (« En cours de validation » tant que la scolarité n'a pas traité la demande).
+// null : motif sans statut reconnaissable, affiché tel quel.
+function requestStatus(item: Unavailability): RequestStatus | null {
+    const text = `${item.status ?? ""} ${item.reason}`.toLowerCase();
+    if (/refus|rejet|non justifi/.test(text)) {
+        return {
+            label: "Refusée",
+            icon: CircleX,
+            tone: "destructive",
+            iconClass: "text-destructive"
+        };
+    }
+    if (/en cours|attente|process|pending|validation/.test(text)) {
+        return {
+            label: "En attente",
+            icon: Clock,
+            tone: "muted",
+            iconClass: "text-muted-foreground"
+        };
+    }
+    if (/valid|accept|justifi/.test(text)) {
+        return {
+            label: "Acceptée",
+            icon: CircleCheck,
+            tone: "success",
+            iconClass: "text-success"
+        };
+    }
+    return null;
+}
+
 function UnavailabilityCard({
     unavailability
 }: {
@@ -305,17 +355,37 @@ function UnavailabilityCard({
         unavailability.end && unavailability.end !== unavailability.start
             ? `${unavailability.start} → ${unavailability.end}`
             : unavailability.start;
+    const status = requestStatus(unavailability);
+    // Motif affiché s'il dit autre chose que le statut
+    const reason =
+        status &&
+        /en cours de validation|in the process/i.test(unavailability.reason)
+            ? ""
+            : unavailability.reason;
     return (
         <View className="gap-1 rounded-xl border border-border bg-card p-4 dark:bg-transparent">
-            <Text variant="caption" tone="muted">
-                Dernière déclaration
-            </Text>
-            <Text variant="bodyMedium">{period}</Text>
-            {!!unavailability.reason && (
-                <Text variant="bodySmall">{unavailability.reason}</Text>
-            )}
+            <View className="flex-row items-start justify-between gap-3">
+                <Text variant="bodyMedium" className="flex-1">
+                    {period}
+                </Text>
+                {status && (
+                    <View
+                        className="flex-row items-center gap-1"
+                        accessibilityLabel={`Statut : ${status.label}`}
+                    >
+                        <Icon
+                            as={status.icon}
+                            className={`size-4 ${status.iconClass}`}
+                        />
+                        <Text variant="label" tone={status.tone}>
+                            {status.label}
+                        </Text>
+                    </View>
+                )}
+            </View>
+            {!!reason && <Text variant="bodySmall">{reason}</Text>}
             {!!unavailability.comment && (
-                <Text variant="bodySmall" tone="muted">
+                <Text variant="bodySmall" tone="muted" numberOfLines={3}>
                     {unavailability.comment}
                 </Text>
             )}

@@ -15,6 +15,7 @@ import {
     Mail,
     MapPin,
     Moon,
+    Plane,
     Plus,
     Repeat2,
     Settings,
@@ -51,7 +52,8 @@ export const APP_ICONS = {
     location: MapPin,
     city: Building2,
     calendar: CalendarDays,
-    unavailability: CalendarX
+    unavailability: CalendarX,
+    international: Plane
 } satisfies Record<string, LucideIcon>;
 
 export type AppIconName = keyof typeof APP_ICONS;
@@ -80,7 +82,8 @@ export const APP_ICON_LABELS: Record<AppIconName, string> = {
     location: "Campus",
     city: "Ville",
     calendar: "Année scolaire",
-    unavailability: "Indisponibilités"
+    unavailability: "Indisponibilités",
+    international: "International"
 };
 
 // Icônes dont la forme reste lisible une fois remplie (les autres restent au trait)

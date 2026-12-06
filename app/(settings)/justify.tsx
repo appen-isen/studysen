@@ -6,6 +6,7 @@ import { File } from "expo-file-system";
 import { FileText, Image as ImageIcon, X } from "lucide-react-native";
 import { Page, PageHeader } from "@/components/Page";
 import { DateTimeField } from "@/components/DateTimeField";
+import { FieldLabel } from "@/components/FieldLabel";
 import { ConfirmModal, ErrorModal, SuccessModal } from "@/components/Modals";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -45,45 +46,6 @@ const DEFAULT_REQUIRED: UnavailabilityFormInfo["required"] = {
     comment: true,
     proof: false
 };
-
-// Libellé de champ : étoile rouge si WebAurion l'exige, aide en dessous si utile
-function FieldLabel({
-    label,
-    required,
-    hint,
-    nativeID
-}: {
-    label: string;
-    required: boolean;
-    hint?: string;
-    nativeID?: string;
-}) {
-    return (
-        <View className="gap-0.5">
-            <Text
-                variant="label"
-                nativeID={nativeID}
-                accessibilityLabel={required ? `${label}, obligatoire` : label}
-            >
-                {label}
-                {required ? (
-                    <Text variant="label" tone="destructive">
-                        {" *"}
-                    </Text>
-                ) : (
-                    <Text variant="label" tone="muted">
-                        {" (facultatif)"}
-                    </Text>
-                )}
-            </Text>
-            {!!hint && (
-                <Text variant="bodySmall" tone="muted">
-                    {hint}
-                </Text>
-            )}
-        </View>
-    );
-}
 
 // Déclaration d'indisponibilité WebAurion ; avec ?absence=<id>, préremplie pour justifier une absence
 export default function Justify() {
@@ -515,7 +477,10 @@ export default function Justify() {
                 visible={successVisible}
                 setVisible={(visible) => {
                     setSuccessVisible(visible);
-                    if (!visible) router.back();
+                    if (!visible) {
+                        if (router.canGoBack()) router.back();
+                        else router.navigate("/absences");
+                    }
                 }}
                 message="Déclaration envoyée à l'ISEN."
             />

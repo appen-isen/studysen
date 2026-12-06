@@ -34,7 +34,7 @@ import {
     isUnavailabilityForm,
     isUnavailabilityReadPage,
     parseAbsences,
-    parseUnavailability,
+    parseUnavailabilities,
     parseUnavailabilityForm,
     readPartialResponse,
     resolveReason,
@@ -45,9 +45,21 @@ import {
     UploadFile
 } from "../utils/AbsenceUtils";
 import {
+    buildEventParams,
+    isEventList,
+    parseEventForm,
+    parseInternationalPeriods,
+    type EventForm,
+    type EventFormInfo,
+    type EventValues,
+    type InternationalPeriod
+} from "../utils/InternationalUtils";
+import {
+    DEMO_INTERNATIONAL_FORM,
+    generateDemoInternationalPeriods,
     DEMO_UNAVAILABILITY_FORM,
     generateDemoAbsences,
-    generateDemoUnavailability
+    generateDemoUnavailabilities
 } from "../utils/demo";
 import { Platform } from "react-native";
 import type { ProfileGender } from "@/utils/avatar";
@@ -58,6 +70,9 @@ import { AurionError, AurionFormError, AurionHttpError } from "./errors";
 
 // Page du formulaire d'indisponibilité (adresse des envois une fois la page ouverte)
 const UNAVAILABILITY_PAGE = "/faces/FormulaireIndisponibilite.xhtml";
+// Mes expériences internationales : liste des périodes et formulaire de saisie
+const INTERNATIONAL_LIST_PAGE = "/faces/ChoixEvenementDUnFormulaire.xhtml";
+const INTERNATIONAL_FORM_PAGE = "/faces/FormulaireEvenement.xhtml";
 
 export {
     AurionError,
@@ -659,59 +674,45 @@ export class Session {
                 forEntry
                     ? isUnavailabilityForm(page) ||
                       isUnavailabilityReadPage(page)
-                    : getFormAction(page) === UNAVAILABILITY_PAGE
+                    : getFormAction(page) === UNAVAILABILITY_PAGE ||
+                      isUnavailabilityReadPage(page) ||
+                      isEventList(page)
         });
     }
 
-    // Absences puis dernière indisponibilité, en enchaînant d'une page à l'autre
-    // (environ 3 allers-retours au lieu de 6). unavailability vaut undefined
-    // si seule cette seconde lecture a échoué.
+    // Absences puis déclarations d'indisponibilité, en enchaînant d'une page à
+    // l'autre (environ 3 allers-retours au lieu de 6). unavailabilities vaut
+    // undefined si seule cette seconde lecture a échoué.
     public fetchAbsencesOverview({ urgent = false } = {}): Promise<{
         report: AbsencesReport;
-        unavailability: Unavailability | null | undefined;
+        unavailabilities: Unavailability[] | undefined;
     }> {
         return this.exclusive(
             async () => {
                 if (this.demo_mode) {
                     return {
                         report: generateDemoAbsences(),
-                        unavailability: generateDemoUnavailability()
+                        unavailabilities: generateDemoUnavailabilities()
                     };
                 }
                 try {
                     const absencesPage = await this.openAbsencesPage();
                     const report = parseAbsences(absencesPage);
-                    let unavailability: Unavailability | null | undefined;
+                    let unavailabilities: Unavailability[] | undefined;
                     try {
-                        unavailability = parseUnavailability(
+                        unavailabilities = parseUnavailabilities(
                             await this.openUnavailabilityPage(absencesPage)
                         );
                     } catch (error) {
                         console.warn("Failed to update unavailability:", error);
                     }
-                    return { report, unavailability };
+                    return { report, unavailabilities };
                 } finally {
                     this.clearViewStateCache();
                 }
             },
             { urgent }
         );
-    }
-
-    // Dernière indisponibilité déclarée (WebAurion n'affiche que la plus récente) ; null si aucune
-    public fetchUnavailability({
-        urgent = false
-    } = {}): Promise<Unavailability | null> {
-        return this.exclusive(() => this.loadUnavailability(), { urgent });
-    }
-
-    private async loadUnavailability(): Promise<Unavailability | null> {
-        if (this.demo_mode) return generateDemoUnavailability();
-        try {
-            return parseUnavailability(await this.openUnavailabilityPage());
-        } finally {
-            this.clearViewStateCache();
-        }
     }
 
     // Ouvre un formulaire de déclaration vierge (clic sur « Ajouter » si besoin)
@@ -804,7 +805,8 @@ export class Session {
     private async clickAjax(
         button: string,
         formParams: URLSearchParams,
-        render?: string
+        render?: string,
+        page: string = UNAVAILABILITY_PAGE
     ): Promise<string> {
         // Mêmes paramètres que PrimeFaces.ab({s, u}) : tout le formulaire est
         // traité, seule la zone « u » est rendue (rien si le bouton n'en a pas)
@@ -813,7 +815,7 @@ export class Session {
         params.append("javax.faces.source", button);
         params.append("javax.faces.partial.execute", "@all");
         if (render) params.append("javax.faces.partial.render", render);
-        const response = await this.fetchText(UNAVAILABILITY_PAGE, {
+        const response = await this.fetchText(page, {
             method: "POST",
             headers: {
                 "Content-Type": "application/x-www-form-urlencoded",
@@ -828,10 +830,10 @@ export class Session {
         }
         if (redirect) {
             return this.sendGET<string>(
-                resolveRedirectUrl(
-                    redirect,
-                    `${this.baseURL}${UNAVAILABILITY_PAGE}`
-                ).replace(this.baseURL, "")
+                resolveRedirectUrl(redirect, `${this.baseURL}${page}`).replace(
+                    this.baseURL,
+                    ""
+                )
             );
         }
         return html;
@@ -870,8 +872,9 @@ export class Session {
 
     // Envoie le justificatif (envoi de fichier PrimeFaces, en multipart) ; renvoie le ViewState à jour
     private async uploadProof(
-        form: UnavailabilityForm,
-        file: UploadFile
+        form: Pick<UnavailabilityForm, "upload" | "hidden" | "viewState">,
+        file: UploadFile,
+        page: string = UNAVAILABILITY_PAGE
     ): Promise<string> {
         const upload = form.upload;
         if (!upload) {
@@ -902,7 +905,7 @@ export class Session {
             { field: upload.inputName, ...file }
         );
         const response = await this.fetchText(
-            UNAVAILABILITY_PAGE,
+            page,
             {
                 method: "POST",
                 headers: {
@@ -975,6 +978,135 @@ export class Session {
         } finally {
             this.clearViewStateCache();
         }
+    }
+
+    // ─── Mes expériences internationales (périodes FISE) ───────────────────
+
+    // Périodes déclarées (liste « Mes périodes FISE »)
+    public fetchInternationalPeriods({ urgent = false } = {}): Promise<
+        InternationalPeriod[]
+    > {
+        return this.exclusive(
+            async () => {
+                if (this.demo_mode) return generateDemoInternationalPeriods();
+                try {
+                    const page = await this.openSidebarPage(
+                        "international",
+                        MENU_LABELS.internationalPeriods,
+                        {
+                            expect: (html) =>
+                                getFormAction(html) ===
+                                    INTERNATIONAL_LIST_PAGE && isEventList(html)
+                        }
+                    );
+                    if (!isEventList(page)) {
+                        throw new AurionError(
+                            "unexpected",
+                            "International periods list not found",
+                            "La liste de vos périodes à l'international est introuvable sur WebAurion."
+                        );
+                    }
+                    return parseInternationalPeriods(page);
+                } finally {
+                    this.clearViewStateCache();
+                }
+            },
+            { urgent }
+        );
+    }
+
+    // Formulaire vierge « Saisir une période FISE »
+    private async openInternationalForm(): Promise<EventForm> {
+        const page = await this.openSidebarPage(
+            "international",
+            MENU_LABELS.internationalForm,
+            {
+                expect: (html) =>
+                    getFormAction(html) === INTERNATIONAL_FORM_PAGE &&
+                    isUnavailabilityForm(html)
+            }
+        );
+        const form = parseEventForm(page);
+        if (!form) {
+            console.warn(
+                "Formulaire de période FISE introuvable. Page reçue :\n  " +
+                    describePage(page)
+            );
+            throw new AurionError(
+                "unexpected",
+                "International form not found",
+                "Le formulaire « Saisir une période FISE » est introuvable sur WebAurion."
+            );
+        }
+        return form;
+    }
+
+    // Champs du formulaire (lus sur un formulaire vierge, rien n'est envoyé)
+    public fetchInternationalFormInfo(): Promise<EventFormInfo> {
+        return this.exclusive(
+            async () => {
+                if (this.demo_mode) return DEMO_INTERNATIONAL_FORM;
+                try {
+                    const { fields, proofLabel, upload } =
+                        await this.openInternationalForm();
+                    return { fields, proofLabel, acceptsProof: !!upload };
+                } finally {
+                    this.clearViewStateCache();
+                }
+            },
+            { urgent: true }
+        );
+    }
+
+    // Déclare une période à l'international (justificatif facultatif)
+    public submitInternationalPeriod(
+        values: EventValues,
+        proof?: UploadFile
+    ): Promise<void> {
+        return this.exclusive(
+            async () => {
+                if (this.demo_mode) {
+                    await new Promise((resolve) => setTimeout(resolve, 800));
+                    return;
+                }
+                if (proof && Platform.OS === "web") {
+                    throw new AurionError(
+                        "rejected",
+                        "Proof upload unsupported on web",
+                        "L'envoi de justificatif n'est pas disponible sur ordinateur."
+                    );
+                }
+                try {
+                    const form = await this.openInternationalForm();
+                    const viewState = proof
+                        ? await this.uploadProof(
+                              form,
+                              proof,
+                              INTERNATIONAL_FORM_PAGE
+                          )
+                        : form.viewState;
+                    // « Valider ma saisie » comme le site : clic AJAX PrimeFaces
+                    const page = await this.clickAjax(
+                        form.validateButton,
+                        buildEventParams({ ...form, viewState }, values),
+                        "form:Center",
+                        INTERNATIONAL_FORM_PAGE
+                    );
+                    const errors = getFormErrors(page);
+                    if (errors.length) throw new AurionFormError(errors);
+                    if (!page.trim() || isUnavailabilityForm(page)) {
+                        throw new AurionError(
+                            "unexpected",
+                            "International period not confirmed",
+                            "WebAurion n'a pas confirmé l'enregistrement. Vérifiez sur WebAurion avant de réessayer."
+                        );
+                    }
+                } finally {
+                    this.clearViewStateCache();
+                }
+            },
+            { urgent: true }
+        );
     }
 
     // Télécharge une image avec la session et la renvoie en data URI (affichable hors ligne)
