@@ -139,6 +139,7 @@ export function NotificationSettings() {
         settings.notificationsEnabled ||
         settings.clubsNotifications ||
         settings.absenceNotifications ||
+        settings.noteNotifications ||
         settings.absenceReminders ||
         (festiveSeason && settings.seasonalGreetings);
 
@@ -147,6 +148,7 @@ export function NotificationSettings() {
         const enabled = !anyEnabled;
         setSettings("notificationsEnabled", enabled);
         setSettings("absenceNotifications", enabled);
+        setSettings("noteNotifications", enabled);
         toggleClubs(enabled);
         toggleReminders(enabled);
         toggleGreetings(enabled);
@@ -223,6 +225,14 @@ export function NotificationSettings() {
                 label="Clubs"
                 checked={settings.clubsNotifications}
                 onChange={toggleClubs}
+            />
+            <Separator />
+            <SwitchRow
+                label="Nouvelles notes"
+                checked={settings.noteNotifications}
+                onChange={(enabled) =>
+                    setSettings("noteNotifications", enabled)
+                }
             />
             <Separator />
             <SwitchRow
