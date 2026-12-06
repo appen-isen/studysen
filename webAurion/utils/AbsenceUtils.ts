@@ -151,6 +151,8 @@ export type Unavailability = {
     reason: string;
     comment: string;
     proof: string | null; // nom du justificatif envoyé, null si aucun
+    // Colonne de statut de la liste WebAurion, si elle existe ("" sinon)
+    status?: string;
 };
 
 type FieldRole = "start" | "end" | "reason" | "comment";
@@ -197,6 +199,87 @@ export function parseUnavailability(html: string): Unavailability | null {
     };
 }
 
+// Colonnes de la liste « Mes indisponibilités », reconnues à leur titre
+type ListColumn = "start" | "end" | "reason" | "comment" | "status" | "proof";
+
+function listColumn(title: string): ListColumn | null {
+    if (/d[ée]but|start|from/i.test(title)) return "start";
+    if (/\bfin\b|\bend\b|\bto\b/i.test(title)) return "end";
+    if (/motif|reason/i.test(title)) return "reason";
+    if (/comment/i.test(title)) return "comment";
+    if (/[ée]tat|statut|status|valid|accept|d[ée]cision/i.test(title))
+        return "status";
+    if (/document|justificatif|proof|pi[èe]ce/i.test(title)) return "proof";
+    return null;
+}
+
+// Toutes les déclarations : la fiche (une seule déclaration) ou la liste
+// « Mes indisponibilités » (dès qu'il y en a plusieurs), dans l'ordre de WebAurion
+export function parseUnavailabilities(html: string): Unavailability[] {
+    const single = parseUnavailability(html);
+    if (single) return [single];
+
+    const $ = load(html);
+    // Tableau des déclarations (hors bloc d'envoi de fichier)
+    const table = $("table")
+        .filter(
+            (_, el) =>
+                !$(el).closest('[id="form:docUpload"]').length &&
+                $(el).find("thead th").length > 0
+        )
+        .first();
+    if (!table.length) return [];
+
+    const columns = new Map<ListColumn, { at: number; span: number }>();
+    let position = 0;
+    table.find("thead th").each((_, th) => {
+        const title = clean(
+            $(th).find(".ui-column-title").text() || $(th).text()
+        );
+        const role = listColumn(title);
+        const span = Number($(th).attr("colspan") ?? 1) || 1;
+        if (role && !columns.has(role))
+            columns.set(role, { at: position, span });
+        position += span;
+    });
+    // Sans colonne de date, ce n'est pas la liste des déclarations
+    if (!columns.has("start")) return [];
+
+    return table
+        .find("tbody tr[data-ri]")
+        .toArray()
+        .map((row) => {
+            const cells = $(row).children("td");
+            // Texte d'une colonne, sans le titre répété (tableau en mode « reflow »)
+            const text = (role: ListColumn) => {
+                const column = columns.get(role);
+                if (!column) return "";
+                const value = clean(
+                    cells
+                        .slice(column.at, column.at + column.span)
+                        .clone()
+                        .find(".ui-column-title")
+                        .remove()
+                        .end()
+                        .text()
+                );
+                return value === "-" ? "" : value;
+            };
+            const proof = text("proof");
+            return {
+                start: text("start"),
+                end: text("end"),
+                reason: text("reason"),
+                comment: text("comment"),
+                proof: proof && !NO_DOCUMENT.test(proof) ? proof : null,
+                status: text("status")
+            };
+        })
+        .filter((item) => item.start);
+}
+
+const clean = (text: string) => text.replace(/\s+/g, " ").trim();
+
 // ─── Formulaire de déclaration ──────────────────────────────────────────────
 
 export type ReasonOption = { value: string; label: string };
@@ -213,11 +296,7 @@ export type UnavailabilityForm = {
     defaultReason: string;
     commentField: string;
     validateButton: string;
-    upload: {
-        componentId: string;
-        inputName: string;
-        extensions: string[];
-    } | null;
+    upload: FormUpload | null;
     // Champs marqués obligatoires par WebAurion (étoile rouge ou aria-required)
     required: Record<FieldRole | "proof", boolean>;
     // Textes d'aide rédigés par l'ISEN dans le formulaire ("" si absents)
@@ -273,6 +352,41 @@ export function getAddButton(html: string): string | null {
         )
         .first();
     return button.attr("name") ?? null;
+}
+
+// Bloc d'envoi de fichier PrimeFaces (« Documents à envoyer ») d'un formulaire WebAurion
+export type FormUpload = {
+    componentId: string;
+    inputName: string;
+    extensions: string[]; // vide : WebAurion n'annonce pas de formats
+};
+
+export function parseUpload($: CheerioAPI): FormUpload | null {
+    const inputName = $('[id="form:docUpload"] input[type="file"]')
+        .first()
+        .attr("name");
+    if (!inputName) return null;
+    // Bloc « Allowed extensions : jpg,png,pdf » (texte propre au bloc, sans ses voisins)
+    const extensionsText =
+        $('[id="form:docUpload"] div')
+            .toArray()
+            .map((el) => $(el).clone().children().remove().end().text())
+            .join(" ")
+            // « Allowed extensions : » ou « Extension(s) autorisée(s) : »
+            .match(/extensions?(?:\(s\))?[^:]*:\s*([\w ,]+)/i)?.[1] ?? "";
+    return {
+        componentId: inputName.replace(/_input$/, ""),
+        inputName,
+        extensions: extensionsText
+            .split(",")
+            .map((ext) => ext.trim().toLowerCase())
+            .filter(Boolean)
+    };
+}
+
+// Champs cachés et ViewState d'une page JSF (formulaire principal)
+export function getHiddenFields(html: string) {
+    return hiddenFields(load(html));
 }
 
 // Diagnostic pour les journaux : titre, adresse, état du formulaire et boutons
@@ -477,26 +591,7 @@ export function parseUnavailabilityForm(
         return null;
     }
 
-    const fileInput = $('[id="form:docUpload"] input[type="file"]').first();
-    const inputName = fileInput.attr("name");
-    // Bloc « Allowed extensions : jpg,png,pdf » (texte propre au bloc, sans ses voisins)
-    const extensionsText =
-        $('[id="form:docUpload"] div')
-            .toArray()
-            .map((el) => $(el).clone().children().remove().end().text())
-            .join(" ")
-            // « Allowed extensions : » ou « Extension(s) autorisée(s) : »
-            .match(/extensions?(?:\(s\))?[^:]*:\s*([\w ,]+)/i)?.[1] ?? "";
-    const upload = inputName
-        ? {
-              componentId: inputName.replace(/_input$/, ""),
-              inputName,
-              extensions: extensionsText
-                  .split(",")
-                  .map((ext) => ext.trim().toLowerCase())
-                  .filter(Boolean)
-          }
-        : null;
+    const upload = parseUpload($);
 
     // Justificatif obligatoire : étoile dans la ligne du document à envoyer
     required.proof = /\*/.test(
