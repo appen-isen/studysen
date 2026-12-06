@@ -1,7 +1,8 @@
 import { Platform } from "react-native";
-import { PlanningEvent } from "@/webAurion/utils/types";
+import { NotesList, PlanningEvent } from "@/webAurion/utils/types";
 import { getSubjectColor } from "./colors";
 import { getRelativeDayLabel } from "./date";
+import { calculateAverage, getLatestNotes, getSubjectName } from "./notes";
 import {
     getNextUpcomingEvent,
     getPlanningEventLabel,
@@ -99,5 +100,61 @@ export async function clearPlanningWidgets(): Promise<void> {
         }
     } catch (error) {
         console.error("Failed to clear planning widgets:", error);
+    }
+}
+
+// Notes pour Siri (iOS uniquement)
+//
+// Lu par l'extension App Intents (targets/siri/StudysenIntents.swift) pour
+// répondre à « Quelles sont mes notes ? » sans lancer l'app.
+
+const MAX_SIRI_NOTES = 5;
+
+export type SiriNote = {
+    subject: string;
+    note: string;
+    date: string;
+};
+
+export type SiriNotesSnapshot = {
+    generatedAt: string;
+    average: string;
+    latest: SiriNote[];
+};
+
+export function buildNotesSnapshot(notes: NotesList[]): SiriNotesSnapshot {
+    return {
+        generatedAt: new Date().toISOString(),
+        average: calculateAverage(notes),
+        latest: getLatestNotes(notes, MAX_SIRI_NOTES).map((note) => ({
+            subject: truncateString(
+                getSubjectName(note.subject),
+                MAX_TITLE_LENGTH
+            ),
+            note: note.note,
+            date: note.date
+        }))
+    };
+}
+
+// À appeler après chaque synchronisation réussie des notes
+export function syncNotesToSiri(notes: NotesList[]): void {
+    if (Platform.OS !== "ios") return;
+    try {
+        WidgetDataBridge?.setNotesSnapshot(
+            JSON.stringify(buildNotesSnapshot(notes))
+        );
+    } catch (error) {
+        console.error("Failed to sync notes to Siri:", error);
+    }
+}
+
+// À appeler à la déconnexion
+export function clearNotesForSiri(): void {
+    if (Platform.OS !== "ios") return;
+    try {
+        WidgetDataBridge?.clearNotesSnapshot();
+    } catch (error) {
+        console.error("Failed to clear Siri notes:", error);
     }
 }

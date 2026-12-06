@@ -5,6 +5,8 @@ import { registerWebModule, NativeModule } from "expo";
 class WidgetDataBridgeModule extends NativeModule<{}> {
     setPlanningSnapshot(_json: string): void {}
     clearPlanningSnapshot(): void {}
+    setNotesSnapshot(_json: string): void {}
+    clearNotesSnapshot(): void {}
 }
 
 export default registerWebModule(

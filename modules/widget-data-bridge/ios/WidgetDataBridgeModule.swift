@@ -5,6 +5,8 @@ import WidgetKit
 // et auto-synchronisé vers la target widget par @bacons/apple-targets.
 private let appGroupId = "group.fr.appen.studysen"
 private let planningSnapshotKey = "planningSnapshot"
+// Lu par l'extension Siri (targets/siri), pas par les widgets
+private let notesSnapshotKey = "notesSnapshot"
 
 // Pont natif permettant à l'app JS d'écrire l'emploi du temps dans le
 // conteneur App Group partagé, afin que le widget WidgetKit (processus
@@ -26,6 +28,17 @@ public class WidgetDataBridgeModule: Module {
       let defaults = UserDefaults(suiteName: appGroupId)
       defaults?.removeObject(forKey: planningSnapshotKey)
       WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    // Enregistre un snapshot JSON des notes (moyenne + dernières notes) pour
+    // que Siri puisse répondre sans lancer l'app (voir utils/widgetSync.ts).
+    Function("setNotesSnapshot") { (json: String) in
+      UserDefaults(suiteName: appGroupId)?.set(json, forKey: notesSnapshotKey)
+    }
+
+    // Supprime le snapshot des notes (ex: déconnexion).
+    Function("clearNotesSnapshot") {
+      UserDefaults(suiteName: appGroupId)?.removeObject(forKey: notesSnapshotKey)
     }
   }
 }
