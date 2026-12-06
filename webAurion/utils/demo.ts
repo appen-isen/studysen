@@ -886,5 +886,6 @@ export const DEMO_UNAVAILABILITY_FORM: UnavailabilityFormInfo = {
         proof: false
     },
     description: "",
-    proofDescription: ""
+    proofDescription: "",
+    evaluationLabel: "Une évaluation est planifiée pendant mon indisponibilité"
 };

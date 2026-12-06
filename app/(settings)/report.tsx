@@ -215,6 +215,7 @@ ${usernameValue}
         <Page
             style={styles.container}
             scrollable={true}
+            avoidKeyboard
             keyboardDismissMode="on-drag"
         >
             <PageHeader
@@ -223,8 +224,8 @@ ${usernameValue}
             ></PageHeader>
             <View style={styles.responsiveContainer}>
                 <Text style={styles.paragraph}>
-                    Décrivez le problème rencontré ou la suggestion à apporter
-                    à l&apos;application
+                    Décrivez le problème rencontré ou la suggestion à apporter à
+                    l&apos;application
                     <Bold> Studysen.</Bold>
                 </Text>
             </View>
@@ -272,10 +273,7 @@ ${usernameValue}
                             contentContainerStyle={styles.previewRow}
                         >
                             {images.map((image, index) => (
-                                <View
-                                    key={index}
-                                    style={styles.previewWrapper}
-                                >
+                                <View key={index} style={styles.previewWrapper}>
                                     <AnimatedPressable
                                         onPress={() => setPreviewIndex(index)}
                                         accessibilityLabel={`Voir la capture ${index + 1}`}
