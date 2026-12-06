@@ -12,6 +12,17 @@ import {
 
 const STORAGE_KEY = "absences";
 
+// Saisie en cours d'une déclaration, gardée jusqu'à l'envoi réussi
+// (le justificatif n'est pas gardé : il faut le rejoindre)
+export type JustifyDraft = {
+    start: string; // ISO
+    end: string; // ISO
+    reason: string;
+    comment: string;
+    evaluation?: boolean; // « Une évaluation est planifiée » cochée
+    updatedAt: number;
+};
+
 type StoredAbsences = {
     report: AbsencesReport | null;
     unavailability: Unavailability | null;
@@ -22,6 +33,8 @@ type StoredAbsences = {
     // Absences justifiées depuis l'app, en attente de validation par l'ISEN :
     // plus de rappel pour elles, même si WebAurion les affiche encore « à justifier »
     submittedIds: string[];
+    // Brouillons par absence (clé : id de l'absence, ou "new")
+    drafts: Record<string, JustifyDraft>;
 };
 
 type AbsencesState = StoredAbsences & {
@@ -29,6 +42,8 @@ type AbsencesState = StoredAbsences & {
     applyReport: (report: AbsencesReport) => Absence[];
     setUnavailability: (unavailability: Unavailability | null) => void;
     markSubmitted: (absenceId: string) => void;
+    saveDraft: (key: string, draft: JustifyDraft) => void;
+    clearDraft: (key: string) => void;
     clearAbsences: () => void;
 };
 
@@ -37,18 +52,26 @@ const EMPTY: StoredAbsences = {
     unavailability: null,
     knownIds: null,
     lastFetched: null,
-    submittedIds: []
+    submittedIds: [],
+    drafts: {}
 };
 
 function persist(state: StoredAbsences) {
-    const { report, unavailability, knownIds, lastFetched, submittedIds } =
-        state;
+    const {
+        report,
+        unavailability,
+        knownIds,
+        lastFetched,
+        submittedIds,
+        drafts
+    } = state;
     saveStateToStorage(STORAGE_KEY, {
         report,
         unavailability,
         knownIds,
         lastFetched,
-        submittedIds
+        submittedIds,
+        drafts
     });
 }
 
@@ -81,6 +104,17 @@ const useAbsencesStore = create<AbsencesState>()((set, get) => ({
         set({ submittedIds });
         persist({ ...get(), submittedIds });
     },
+    saveDraft: (key, draft) => {
+        const drafts = { ...get().drafts, [key]: draft };
+        set({ drafts });
+        persist({ ...get(), drafts });
+    },
+    clearDraft: (key) => {
+        if (!(key in get().drafts)) return;
+        const { [key]: _removed, ...drafts } = get().drafts;
+        set({ drafts });
+        persist({ ...get(), drafts });
+    },
     clearAbsences: () => {
         set(EMPTY);
         clearStateFromStorage(STORAGE_KEY);
@@ -90,14 +124,21 @@ const useAbsencesStore = create<AbsencesState>()((set, get) => ({
 export async function initializeAbsencesStore() {
     const stored = await loadStateFromStorage(STORAGE_KEY);
     if (stored && typeof stored === "object" && !Array.isArray(stored)) {
-        const { report, unavailability, knownIds, lastFetched, submittedIds } =
-            stored as StoredAbsences;
+        const {
+            report,
+            unavailability,
+            knownIds,
+            lastFetched,
+            submittedIds,
+            drafts
+        } = stored as StoredAbsences;
         useAbsencesStore.setState({
             report: report && Array.isArray(report.absences) ? report : null,
             unavailability: unavailability ?? null,
             knownIds: Array.isArray(knownIds) ? knownIds : null,
             lastFetched: typeof lastFetched === "number" ? lastFetched : null,
-            submittedIds: Array.isArray(submittedIds) ? submittedIds : []
+            submittedIds: Array.isArray(submittedIds) ? submittedIds : [],
+            drafts: drafts && typeof drafts === "object" ? drafts : {}
         });
     }
 }

@@ -8,6 +8,7 @@ import { Page, PageHeader } from "@/components/Page";
 import { DateTimeField } from "@/components/DateTimeField";
 import { ConfirmModal, ErrorModal, SuccessModal } from "@/components/Modals";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
@@ -24,10 +25,11 @@ import {
     formatTimeRange
 } from "@/utils/absences";
 import { getResponsiveMaxWidth } from "@/utils/responsive";
-import { AurionFormError } from "@/webAurion/api/Session";
-import type {
-    UnavailabilityFormInfo,
-    UploadFile
+import { getUserErrorMessage } from "@/webAurion/api/errors";
+import {
+    EVALUATION_LABEL,
+    type UnavailabilityFormInfo,
+    type UploadFile
 } from "@/webAurion/utils/AbsenceUtils";
 
 // Taille maximale d'un justificatif (limite prudente : WebAurion n'en annonce pas)
@@ -93,14 +95,24 @@ export default function Justify() {
             state.report?.absences.find((item) => item.id === absenceId) ?? null
     );
     const initial = useMemo(() => absenceWindow(absence), [absence]);
+    // Saisie gardée d'une visite précédente (jusqu'à l'envoi réussi)
+    const draftKey = absenceId ?? "new";
+    const [draft] = useState(
+        () => useAbsencesStore.getState().drafts[draftKey] ?? null
+    );
 
-    const [start, setStart] = useState(initial.start);
-    const [end, setEnd] = useState(initial.end);
+    const [start, setStart] = useState(() =>
+        draft ? new Date(draft.start) : initial.start
+    );
+    const [end, setEnd] = useState(() =>
+        draft ? new Date(draft.end) : initial.end
+    );
     const [formInfo, setFormInfo] = useState<UnavailabilityFormInfo | null>(
         null
     );
-    const [reason, setReason] = useState("");
-    const [comment, setComment] = useState("");
+    const [reason, setReason] = useState(draft?.reason ?? "");
+    const [comment, setComment] = useState(draft?.comment ?? "");
+    const [evaluation, setEvaluation] = useState(draft?.evaluation ?? false);
     const [proof, setProof] = useState<Proof | null>(null);
     const [sending, setSending] = useState(false);
     const [confirmVisible, setConfirmVisible] = useState(false);
@@ -110,11 +122,40 @@ export default function Justify() {
     // L'absence arrive après le premier rendu quand la page s'ouvre depuis une notification :
     // la période suit alors le créneau de l'absence
     const [shownWindow, setShownWindow] = useState(initial);
+    // (sauf si un brouillon donne déjà la période)
     if (shownWindow !== initial) {
         setShownWindow(initial);
-        setStart(initial.start);
-        setEnd(initial.end);
+        if (!draft) {
+            setStart(initial.start);
+            setEnd(initial.end);
+        }
     }
+
+    // Brouillon enregistré à chaque modification (après une courte pause) ;
+    // supprimé si la saisie revient à son état de départ
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            const { saveDraft, clearDraft } = useAbsencesStore.getState();
+            const untouched =
+                !comment.trim() &&
+                !evaluation &&
+                start.getTime() === initial.start.getTime() &&
+                end.getTime() === initial.end.getTime();
+            if (untouched) {
+                clearDraft(draftKey);
+                return;
+            }
+            saveDraft(draftKey, {
+                start: start.toISOString(),
+                end: end.toISOString(),
+                reason,
+                comment,
+                evaluation,
+                updatedAt: Date.now()
+            });
+        }, 400);
+        return () => clearTimeout(timer);
+    }, [draftKey, start, end, reason, comment, evaluation, initial]);
 
     // Motifs, champs obligatoires et aides de WebAurion (lus sur un formulaire vierge)
     const loadReasons = useCallback(() => {
@@ -123,8 +164,13 @@ export default function Justify() {
             .fetchUnavailabilityFormInfo()
             .then((info) => {
                 setFormInfo(info);
-                // Même présélection que le formulaire WebAurion
-                if (info.defaultReason) setReason(info.defaultReason);
+                // Motif du brouillon s'il existe toujours, sinon même
+                // présélection que le formulaire WebAurion
+                setReason((current) =>
+                    info.reasonOptions.some((o) => o.value === current)
+                        ? current
+                        : info.defaultReason || current
+                );
             })
             // Le motif par défaut reste coché ; l'envoi relira le formulaire
             .catch((cause) =>
@@ -141,6 +187,7 @@ export default function Justify() {
             ? reasons
             : [{ value: "", label: "En cours de validation" }];
     const required = formInfo?.required ?? DEFAULT_REQUIRED;
+    const evaluationLabel = formInfo?.evaluationLabel ?? EVALUATION_LABEL;
     const endBeforeStart = end.getTime() <= start.getTime();
     const ready =
         !!session &&
@@ -205,10 +252,11 @@ export default function Justify() {
         setSending(true);
         try {
             await session.submitUnavailability(
-                { start, end, reason, comment: comment.trim() },
+                { start, end, reason, comment: comment.trim(), evaluation },
                 proof ?? undefined
             );
             setSuccessVisible(true);
+            useAbsencesStore.getState().clearDraft(draftKey);
             // Plus de rappel pour cette absence : la justification est envoyée
             if (absence) {
                 useAbsencesStore.getState().markSubmitted(absence.id);
@@ -216,12 +264,17 @@ export default function Justify() {
             }
             void updateAbsences(true);
         } catch (cause) {
+            console.warn("Unavailability submission failed:", cause);
             setError(
-                cause instanceof AurionFormError
-                    ? cause.messages.join("\n")
-                    : cause instanceof Error
-                      ? cause.message
-                      : "L'envoi a échoué. Réessayez."
+                getUserErrorMessage(
+                    cause,
+                    "L'envoi a échoué. Réessayez dans quelques instants.",
+                    {
+                        server: "WebAurion a rencontré une erreur pendant l'envoi. Vérifiez sur WebAurion que la demande n'a pas été enregistrée, puis réessayez plus tard.",
+                        timeout:
+                            "WebAurion met trop de temps à répondre. Vérifiez sur WebAurion que la demande n'a pas été enregistrée avant de réessayer."
+                    }
+                )
             );
         } finally {
             setSending(false);
@@ -229,7 +282,7 @@ export default function Justify() {
     };
 
     return (
-        <Page scrollable keyboardDismissMode="on-drag">
+        <Page scrollable avoidKeyboard keyboardDismissMode="on-drag">
             <View
                 className="w-full gap-6 self-center pb-8"
                 style={{ maxWidth: getResponsiveMaxWidth() }}
@@ -350,6 +403,22 @@ export default function Justify() {
                         </View>
                     }
                 </View>
+
+                {/* Case « Une évaluation est planifiée » du formulaire ISEN */}
+                <Pressable
+                    onPress={() => setEvaluation((checked) => !checked)}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: evaluation }}
+                    accessibilityLabel={evaluationLabel}
+                    className="min-h-12 flex-row items-center gap-3"
+                >
+                    <Checkbox
+                        checked={evaluation}
+                        onCheckedChange={setEvaluation}
+                        className="size-5"
+                    />
+                    <Text className="flex-1">{evaluationLabel}</Text>
+                </Pressable>
 
                 <View className="gap-2">
                     <FieldLabel
