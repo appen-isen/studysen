@@ -11,6 +11,10 @@ import { GREETING_PREFIX, upcomingGreetings } from "@/utils/season";
 import { getFirstNameFromName } from "@/utils/account";
 import { getSubjectName } from "@/utils/notes";
 import type { Note } from "@/webAurion/utils/types";
+import {
+    planningChangesNotification,
+    type PlanningChange
+} from "@/utils/planningChanges";
 
 const Notifications: typeof NotificationsTypes | null =
     Platform.OS === "web" || isRunningInExpoGo()
@@ -396,6 +400,28 @@ export const notifyNewNotes = async (notes: Note[]) => {
         });
     } catch (error) {
         console.error("Impossible d'afficher la notification de note", error);
+    }
+};
+
+// Cours déplacé, changement de salle, cours ajouté ou retiré sur WebAurion :
+// une notification, qui ouvre le planning
+export const notifyPlanningChanges = async (changes: PlanningChange[]) => {
+    if (!Notifications || changes.length === 0) return;
+    if (!useSettingsStore.getState().settings.planningNotifications) return;
+    if ((await getNotificationPermission()) !== "granted") return;
+    try {
+        await Notifications.scheduleNotificationAsync({
+            content: {
+                ...planningChangesNotification(changes),
+                data: { [NOTIFICATION_URL_KEY]: "/planning" }
+            },
+            trigger: null
+        });
+    } catch (error) {
+        console.error(
+            "Impossible d'afficher la notification de planning",
+            error
+        );
     }
 };
 

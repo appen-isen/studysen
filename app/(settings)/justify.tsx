@@ -7,18 +7,17 @@ import { FileText, Image as ImageIcon, X } from "lucide-react-native";
 import { Page, PageHeader } from "@/components/Page";
 import { DateTimeField } from "@/components/DateTimeField";
 import { FieldLabel } from "@/components/FieldLabel";
-import { ConfirmModal, ErrorModal, SuccessModal } from "@/components/Modals";
+import { ConfirmModal, ErrorModal } from "@/components/Modals";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
-import {
-    refreshAbsenceReminders,
-    updateAbsences
-} from "@/services/syncService";
+import { sendJustification } from "@/services/justification";
 import useAbsencesStore from "@/stores/absencesStore";
+import { peekCache } from "@/stores/cacheStore";
 import useSessionStore from "@/stores/sessionStore";
+import { getUnavailabilityFormInfo } from "@/services/webaurionCache";
 import {
     ABSENCE_KIND_LABEL,
     absenceWindow,
@@ -26,7 +25,6 @@ import {
     formatTimeRange
 } from "@/utils/absences";
 import { getResponsiveMaxWidth } from "@/utils/responsive";
-import { getUserErrorMessage } from "@/webAurion/api/errors";
 import {
     EVALUATION_LABEL,
     type UnavailabilityFormInfo,
@@ -69,16 +67,18 @@ export default function Justify() {
     const [end, setEnd] = useState(() =>
         draft ? new Date(draft.end) : initial.end
     );
+    // Formulaire WebAurion déjà lu (motifs, champs obligatoires) : affiché tout
+    // de suite, sans attendre WebAurion
     const [formInfo, setFormInfo] = useState<UnavailabilityFormInfo | null>(
-        null
+        () => peekCache("unavailabilityForm")?.data ?? null
     );
-    const [reason, setReason] = useState(draft?.reason ?? "");
+    const [reason, setReason] = useState(
+        () => draft?.reason ?? formInfo?.defaultReason ?? ""
+    );
     const [comment, setComment] = useState(draft?.comment ?? "");
     const [evaluation, setEvaluation] = useState(draft?.evaluation ?? false);
     const [proof, setProof] = useState<Proof | null>(null);
-    const [sending, setSending] = useState(false);
     const [confirmVisible, setConfirmVisible] = useState(false);
-    const [successVisible, setSuccessVisible] = useState(false);
     const [error, setError] = useState("");
 
     // L'absence arrive après le premier rendu quand la page s'ouvre depuis une notification :
@@ -122,8 +122,9 @@ export default function Justify() {
     // Motifs, champs obligatoires et aides de WebAurion (lus sur un formulaire vierge)
     const loadReasons = useCallback(() => {
         if (!session) return;
-        session
-            .fetchUnavailabilityFormInfo()
+        // Cache récent : aucune requête ; sinon relecture (ou celle déjà
+        // lancée par le préchargement de la page Indisponibilités)
+        getUnavailabilityFormInfo()
             .then((info) => {
                 setFormInfo(info);
                 // Motif du brouillon s'il existe toujours, sinon même
@@ -155,8 +156,7 @@ export default function Justify() {
         !!session &&
         (!required.comment || comment.trim().length > 0) &&
         (!required.proof || !!proof) &&
-        !endBeforeStart &&
-        !sending;
+        !endBeforeStart;
 
     const keepProof = async (file: File, name: string, type: string) => {
         const size = file.size ?? 0;
@@ -209,38 +209,28 @@ export default function Justify() {
         }
     };
 
-    const submit = async () => {
+    // Envoi en arrière-plan : l'écran se ferme tout de suite, la page
+    // Indisponibilités suit l'envoi (et propose de réessayer en cas d'échec)
+    const submit = () => {
         if (!session || !ready) return;
-        setSending(true);
-        try {
-            await session.submitUnavailability(
-                { start, end, reason, comment: comment.trim(), evaluation },
-                proof ?? undefined
-            );
-            setSuccessVisible(true);
-            useAbsencesStore.getState().clearDraft(draftKey);
-            // Plus de rappel pour cette absence : la justification est envoyée
-            if (absence) {
-                useAbsencesStore.getState().markSubmitted(absence.id);
-                void refreshAbsenceReminders();
-            }
-            void updateAbsences(true);
-        } catch (cause) {
-            console.warn("Unavailability submission failed:", cause);
-            setError(
-                getUserErrorMessage(
-                    cause,
-                    "L'envoi a échoué. Réessayez dans quelques instants.",
-                    {
-                        server: "WebAurion a rencontré une erreur pendant l'envoi. Vérifiez sur WebAurion que la demande n'a pas été enregistrée, puis réessayez plus tard.",
-                        timeout:
-                            "WebAurion met trop de temps à répondre. Vérifiez sur WebAurion que la demande n'a pas été enregistrée avant de réessayer."
-                    }
-                )
-            );
-        } finally {
-            setSending(false);
+        const started = sendJustification({
+            draftKey,
+            absenceId: absence?.id ?? null,
+            values: {
+                start,
+                end,
+                reason,
+                comment: comment.trim(),
+                evaluation
+            },
+            proof: proof ?? undefined
+        });
+        if (!started) {
+            setError("Une justification est déjà en cours d'envoi.");
+            return;
         }
+        if (router.canGoBack()) router.back();
+        else router.navigate("/absences");
     };
 
     return (
@@ -463,7 +453,7 @@ export default function Justify() {
                     disabled={!ready}
                     onPress={() => setConfirmVisible(true)}
                 >
-                    <Text>{sending ? "Envoi…" : "Envoyer"}</Text>
+                    <Text>Envoyer</Text>
                 </Button>
             </View>
 
@@ -472,17 +462,6 @@ export default function Justify() {
                 setVisible={setConfirmVisible}
                 message="Votre déclaration sera enregistrée dans WebAurion."
                 onConfirm={submit}
-            />
-            <SuccessModal
-                visible={successVisible}
-                setVisible={(visible) => {
-                    setSuccessVisible(visible);
-                    if (!visible) {
-                        if (router.canGoBack()) router.back();
-                        else router.navigate("/absences");
-                    }
-                }}
-                message="Déclaration envoyée à l'ISEN."
             />
             <ErrorModal
                 visible={!!error}
