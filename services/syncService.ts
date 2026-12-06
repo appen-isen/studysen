@@ -14,6 +14,7 @@ import {
     cancelCourseNotifications,
     getNotificationPermission,
     notifyNewAbsence,
+    notifyNewNotes,
     syncAbsenceReminders,
     syncSeasonalGreetings,
     scheduleCourseNotification
@@ -284,8 +285,9 @@ async function updateNotes() {
         const fetchedNotes = await session.getNotesApi().fetchNotes();
         if (fetchedNotes) {
             // On met à jour les notes dans le store, et on envoie la télémétrie pour les notes inconnues
-            useNotesStore.getState().setNotes(fetchedNotes);
+            const fresh = useNotesStore.getState().applyNotes(fetchedNotes);
             sendUnknownNotesTelemetry(fetchedNotes);
+            await notifyNewNotes(fresh);
         }
     } catch (error) {
         console.error("Failed to update notes:", error);
