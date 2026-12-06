@@ -76,13 +76,17 @@ jobs:
           set -e
           git config user.name "sony-level"
           git config user.email "116947405+sony-level@users.noreply.github.com"
-          git fetch origin "$SHA"
+          # --no-tags : ne pas rapatrier le tag léger de release-please,
+          # sinon `git tag -s` échoue (« tag already exists »)
+          git fetch --no-tags origin "$SHA"
+          # Filet de sécurité si le tag existe déjà en local
+          git tag -d "$TAG" 2>/dev/null || true
           # Tag annoté + signature GPG, puis vérification locale avant push
           git tag -s "$TAG" "$SHA" -m "Studysen $TAG"
           git tag -v "$TAG"
-          # Remplace le tag léger non signé (suppression + push du signé)
+          # Un seul push atomique remplace le tag léger distant
           git push "https://x-access-token:${PUSH_TOKEN}@github.com/${{ github.repository }}.git" \
-            ":refs/tags/$TAG" "refs/tags/$TAG"
+            "+refs/tags/$TAG:refs/tags/$TAG"
 
       - name: Résumé de la release
         if: steps.release.outputs.release_created == 'true'

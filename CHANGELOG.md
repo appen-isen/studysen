@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.5.0](https://github.com/appen-isen/studysen/compare/1.4.1...1.5.0) (2026-12-06)
+
+
+### Features
+
+* Add notes snapshot support for Siri ([5214263](https://github.com/appen-isen/studysen/commit/52142638847106ebf34244d47ad30d9ef659db0f))
+* Add Siri App Intents extension ([295da30](https://github.com/appen-isen/studysen/commit/295da3081f346c89c7613b5e3c690891cc83e3d2))
+* Add Siri App Intents target ([125b2b1](https://github.com/appen-isen/studysen/commit/125b2b16510dd82f6439192adef12ac36f40713e))
+* Sync notes with Siri ([26ffb96](https://github.com/appen-isen/studysen/commit/26ffb96a75a0beb58bad132e0879f8896c4b032f))
+
+
+### Bug Fixes
+
+* enhance satursday + bottomsheet visibility ([4700963](https://github.com/appen-isen/studysen/commit/47009636f7b002c029f64250aa5e58b5529992b2))
+* enhance satursday + bottomsheet visibility + force Paris timezone ([#158](https://github.com/appen-isen/studysen/issues/158)) ([9c4aeb7](https://github.com/appen-isen/studysen/commit/9c4aeb7ff094f886c26a2a72b6ae37fe14623845))
+* force Paris timezone regardless device's timezone ([b2f0862](https://github.com/appen-isen/studysen/commit/b2f0862502681848e71052a7d7047cb4b2ff7646))
+
 ## [1.4.1](https://github.com/appen-isen/studysen/compare/1.4.0...1.4.1) (2026-12-06)
 
 
