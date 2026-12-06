@@ -24,7 +24,22 @@ export const MENU_LABELS = {
         "My unavailability",
         "My unavailabilities"
     ],
-    absences: ["Mes absences", "My absences"]
+    absences: ["Mes absences", "My absences"],
+    // Mes expériences internationales
+    internationalPeriods: [
+        "Mes périodes FISE",
+        "Mes périodes",
+        "My FISE periods",
+        "My periods"
+    ],
+    internationalForm: [
+        "Saisir une période FISE",
+        "Saisir une période",
+        "Enter a FISE period",
+        "Enter an FISE period",
+        "Enter a period",
+        "Add a period"
+    ]
 } as const;
 
 // Entrées d'un sous-menu de la barre latérale, dans l'ordre (libellé + identifiant)
@@ -55,7 +70,8 @@ export function getFormAction(html: string): string | null {
 // Rubriques de la barre latérale (identifiants WebAurion ISEN Ouest)
 export const SIDEBAR_SUBMENUS = {
     schooling: "291906", // Scolarité / Schooling
-    account: "291850" // Mon compte / My account
+    account: "291850", // Mon compte / My account
+    international: "1791829" // Mes expériences internationales / My international experiences
 } as const;
 
 // --- Page "Mes informations personnelles" (TeacherPage.xhtml) ---

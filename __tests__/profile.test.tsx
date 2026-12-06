@@ -167,8 +167,22 @@ describe("Profile page", () => {
             </ThemeProvider>
         );
         expect(screen.queryByText("Profil")).toBeNull();
+        mockRouter.canGoBack.mockReturnValueOnce(true);
         await fireEvent.press(screen.getByLabelText("Retour vers Profil"));
         // Retour après l'animation du bouton (200 ms)
         await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
+    });
+
+    it("page headers go home when there is no page to go back to", async () => {
+        mockRouter.back.mockClear();
+        mockRouter.navigate.mockClear();
+        await render(
+            <ThemeProvider>
+                <PageHeader title="Contact" returnTo="Accueil" />
+            </ThemeProvider>
+        );
+        await fireEvent.press(screen.getByLabelText("Retour vers Accueil"));
+        await waitFor(() => expect(mockRouter.navigate).toHaveBeenCalledWith("/"));
+        expect(mockRouter.back).not.toHaveBeenCalled();
     });
 });

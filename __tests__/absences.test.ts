@@ -6,7 +6,10 @@ import {
     formatDuration,
     formatTimeRange
 } from "@/utils/absences";
-import useAbsencesStore from "@/stores/absencesStore";
+import useAbsencesStore, {
+    initializeAbsencesStore
+} from "@/stores/absencesStore";
+import { loadStateFromStorage } from "@/stores/storage";
 import {
     absenceKind,
     buildMultipartBody,
@@ -23,6 +26,7 @@ import {
     parseAbsences,
     parseAurionDate,
     parseUnavailability,
+    parseUnavailabilities,
     parseUnavailabilityForm,
     readPartialResponse,
     resolveReason
@@ -528,5 +532,67 @@ describe("formulaire d'indisponibilité en français", () => {
                 evaluation: true
             }).get(name)
         ).toBe("on");
+    });
+});
+
+describe("liste « Mes indisponibilités »", () => {
+    // Même gabarit que les autres listes WebAurion (titres de colonne en mode « reflow »)
+    const cell = (title: string, content: string) =>
+        `<td role="gridcell"><span class="ui-column-title">${title}</span>${content}</td>`;
+    const LIST = `<html><body><form id="form" action="/webAurion/faces/FormulaireIndisponibilite.xhtml"><div class="choixListe"><table role="grid"><thead><tr>
+<th><span class="ui-column-title">Début d'indisponibilité</span></th><th><span class="ui-column-title">Fin d'indisponibilité</span></th><th><span class="ui-column-title">Motif d'indisponibilité</span></th><th><span class="ui-column-title">Commentaire</span></th><th colspan="2"><span class="ui-column-title">Documents</span></th><th><span class="ui-column-title"></span></th>
+</tr></thead><tbody>
+<tr data-ri="0">${cell("Début d'indisponibilité", "03/12/2026 17:30")}${cell("Fin d'indisponibilité", "03/12/2026 19:30")}${cell("Motif d'indisponibilité", "En cours de validation")}${cell("Commentaire", "Présent via Zoom")}<td></td>${cell("Documents", "certificat.pdf")}<td><button name="form:j_idt181:0:j_idt209"><span class="fa fa-eye"></span>Consulter</button></td></tr>
+<tr data-ri="1">${cell("Début d'indisponibilité", "18/09/2026 08:00")}${cell("Fin d'indisponibilité", "18/09/2026 19:00")}${cell("Motif d'indisponibilité", "Autre")}${cell("Commentaire", "-")}<td></td>${cell("Documents", "Aucun document envoyé")}<td></td></tr>
+</tbody></table></div></form></body></html>`;
+
+    it("lit chaque déclaration dans l'ordre de WebAurion", () => {
+        expect(parseUnavailabilities(LIST)).toEqual([
+            {
+                start: "03/12/2026 17:30",
+                end: "03/12/2026 19:30",
+                reason: "En cours de validation",
+                comment: "Présent via Zoom",
+                proof: "certificat.pdf",
+                status: ""
+            },
+            {
+                start: "18/09/2026 08:00",
+                end: "18/09/2026 19:00",
+                reason: "Autre",
+                comment: "",
+                proof: null,
+                status: ""
+            }
+        ]);
+    });
+
+    it("lit la fiche d'une déclaration unique", () => {
+        expect(parseUnavailabilities(UNAVAILABILITY_READ_PAGE)).toHaveLength(1);
+    });
+
+    it("ignore une page sans tableau de déclarations", () => {
+        expect(parseUnavailabilities(UNAVAILABILITY_FORM_PAGE)).toEqual([]);
+    });
+});
+
+describe("reprise des données enregistrées", () => {
+    it("convertit l'ancienne déclaration unique en liste", async () => {
+        const old = {
+            start: "18/09/2026 08:00",
+            end: "18/09/2026 19:00",
+            reason: "Autre",
+            comment: "",
+            proof: null
+        };
+        (loadStateFromStorage as jest.Mock).mockResolvedValueOnce({
+            report: null,
+            unavailability: old,
+            knownIds: null,
+            lastFetched: null,
+            submittedIds: []
+        });
+        await initializeAbsencesStore();
+        expect(useAbsencesStore.getState().unavailabilities).toEqual([old]);
     });
 });
