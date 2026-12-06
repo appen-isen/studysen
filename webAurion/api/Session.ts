@@ -168,6 +168,8 @@ export class Session {
     ): Promise<string> {
         const controller = new AbortController();
         const id = setTimeout(() => controller.abort(), timeoutMs);
+        // Mesure (développement) : durée de chaque requête, redirections comprises
+        const startedAt = Date.now();
         try {
             let currentUrl = this.resolveUrl(url);
             let method = init?.method || "GET";
@@ -233,6 +235,13 @@ export class Session {
                     const err = new AurionHttpError(res.status, url, text);
                     console.warn(err.message, text.slice(0, 256));
                     throw err;
+                }
+                if (__DEV__) {
+                    console.log(
+                        `[WebAurion] ${init?.method || "GET"} ${url.replace(/^https?:\/\/[^/]+/, "").split("?")[0]} : ${
+                            Date.now() - startedAt
+                        } ms${hop > 0 ? ` (${hop} redirection${hop > 1 ? "s" : ""})` : ""}`
+                    );
                 }
                 return text as unknown as string;
             }
@@ -672,8 +681,11 @@ export class Session {
             from,
             expect: (page) =>
                 forEntry
-                    ? isUnavailabilityForm(page) ||
-                      isUnavailabilityReadPage(page)
+                    ? // Liste comprise : on y clique sur « Consulter » sans
+                      // refaire tout le chemin depuis le planning
+                      isUnavailabilityForm(page) ||
+                      isUnavailabilityReadPage(page) ||
+                      getConsultButton(page) !== null
                     : getFormAction(page) === UNAVAILABILITY_PAGE ||
                       isUnavailabilityReadPage(page) ||
                       isEventList(page)
@@ -840,9 +852,11 @@ export class Session {
     }
 
     // Motifs, champs obligatoires et aides du formulaire (lus sur un formulaire vierge, rien n'est envoyé)
-    public fetchUnavailabilityFormInfo(): Promise<UnavailabilityFormInfo> {
+    public fetchUnavailabilityFormInfo({
+        urgent = true
+    } = {}): Promise<UnavailabilityFormInfo> {
         return this.exclusive(() => this.loadUnavailabilityFormInfo(), {
-            urgent: true
+            urgent
         });
     }
 
@@ -1042,7 +1056,9 @@ export class Session {
     }
 
     // Champs du formulaire (lus sur un formulaire vierge, rien n'est envoyé)
-    public fetchInternationalFormInfo(): Promise<EventFormInfo> {
+    public fetchInternationalFormInfo({
+        urgent = true
+    } = {}): Promise<EventFormInfo> {
         return this.exclusive(
             async () => {
                 if (this.demo_mode) return DEMO_INTERNATIONAL_FORM;
@@ -1054,7 +1070,7 @@ export class Session {
                     this.clearViewStateCache();
                 }
             },
-            { urgent: true }
+            { urgent }
         );
     }
 

@@ -1,5 +1,6 @@
 import { getSecureStoreItem } from "@/stores/secureStore";
 import { startAutoSync } from "./syncService";
+import { enableBackgroundSync } from "./backgroundSync";
 
 // Premier écran de l'application
 export type StartupRoute = "/login" | "/(tabs)";
@@ -33,6 +34,8 @@ export function startDeferredSync() {
     if (!syncPending) return;
     syncPending = false;
     startAutoSync();
+    // Planning et notes relus aussi quand l'app est fermée
+    void enableBackgroundSync();
 }
 
 export function getStartupRoute(): StartupRoute {
