@@ -8,6 +8,7 @@ import { initializePostsStore } from "@/stores/clubsStore";
 import { prepareStartup, startDeferredSync } from "@/services/startup";
 import { initializeProfileStore } from "@/stores/profileStore";
 import { initializeAbsencesStore } from "@/stores/absencesStore";
+import { initializeInternationalStore } from "@/stores/internationalStore";
 import { initializeNotificationsInbox } from "@/stores/notificationsInboxStore";
 import { useAppFonts } from "@/hooks/useAppFonts";
 import { Stack } from "expo-router";
@@ -43,6 +44,7 @@ export default function RootLayout() {
                 initializePostsStore(),
                 initializeProfileStore(),
                 initializeAbsencesStore(),
+                initializeInternationalStore(),
                 initializeNotificationsInbox(),
                 // Premier écran (accueil ou connexion), décidé avant d'afficher quoi que ce soit
                 prepareStartup()
