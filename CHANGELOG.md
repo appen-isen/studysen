@@ -1,0 +1,63 @@
+# Changelog
+
+## [1.4.1](https://github.com/appen-isen/studysen/compare/1.4.0...1.4.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* Pin Node.js 24.23.0 for all EAS build profiles ([32e9219](https://github.com/appen-isen/studysen/commit/32e9219c9be582579d97b28bf9877ade4f1b295d))
+
+## [1.4.0](https://github.com/appen-isen/studysen/compare/1.3.0...1.4.0) (2026-12-05)
+
+
+### Features
+
+* Add absence, avatar, season and post image helpers ([5b58f1b](https://github.com/appen-isen/studysen/commit/5b58f1be78ff0e60ba12fa8960298bcd3dab029f))
+* Add brand logo, animated launch screen and festive snow ([a3ff84c](https://github.com/appen-isen/studysen/commit/a3ff84cacc547c1da6d594f31b4382fdf78ade14))
+* Add design tokens, color palettes and Mona Sans fonts ([cd08078](https://github.com/appen-isen/studysen/commit/cd0807887f7af1f18152f94e544c9d845b9d7322))
+* Add feedback and overlay primitives (alert, dialog, popover) ([3dee7bd](https://github.com/appen-isen/studysen/commit/3dee7bdb3f09ff085d5726f4521326b5a7d5537c))
+* Add form primitives (button, input, checkbox, switch) ([9df3382](https://github.com/appen-isen/studysen/commit/9df3382f78036d64f947e6277ed80d56f02ba57b))
+* Add iOS ASC App ID to production submit configuration ([1f7c165](https://github.com/appen-isen/studysen/commit/1f7c165c8129376993df9d832fcc2c11f68a75ed))
+* Add layout primitives (card, badge, avatar, accordion) ([90e7349](https://github.com/appen-isen/studysen/commit/90e7349dd94688a7139df3f2d55eb8705ade81d3))
+* Add preferences, report, absences, inbox and justify screens ([c507fdd](https://github.com/appen-isen/studysen/commit/c507fddd7412d38106eef381efd8e034e7952860))
+* Add profile side drawer and floating bottom dock ([2e3b368](https://github.com/appen-isen/studysen/commit/2e3b368d37fe063e29e9af685984b55ef80f80c3))
+* Add shadcn component configuration for Tailwind and project aliases ([bda2806](https://github.com/appen-isen/studysen/commit/bda280694c3856ec1953d7ea79a80863ad79af37))
+* Add shared light and dark themes for NativeWind and navigation ([8d4fe1f](https://github.com/appen-isen/studysen/commit/8d4fe1fd51446a0db7063327989bf8356099bb19))
+* Add Studysen brand assets ([830ade0](https://github.com/appen-isen/studysen/commit/830ade00a457418161abe55b667bd458cabcebaa))
+* Add text, icon and navigation primitives ([da11050](https://github.com/appen-isen/studysen/commit/da11050a6232a13184e2f7598827e4c0520281c4))
+* Add theme provider, icon set and reusable pickers ([7afe8a6](https://github.com/appen-isen/studysen/commit/7afe8a61bb092199bb7f125a3b8506e1f151d4a3))
+* Apply app theme preference to Android widgets ([fd8696a](https://github.com/appen-isen/studysen/commit/fd8696af28b0c45a049ee2e6832cc20270c74c02))
+* Configure NativeWind with Tailwind themes and animations ([094bac7](https://github.com/appen-isen/studysen/commit/094bac7d6492bcefa2f46878142e5e61b4623156))
+* Configure Tailwind theme and shared utility styles ([8845b4d](https://github.com/appen-isen/studysen/commit/8845b4d590cc164e9efae90e9b8bb11c64d5455f))
+* Extend sync, startup and notification services ([bedda64](https://github.com/appen-isen/studysen/commit/bedda64e161537f2591f9ac0da77ac5675ccc185))
+* **mobile:** merge the studysen redesign into main and upgrade to Expo SDK 58 ([#146](https://github.com/appen-isen/studysen/issues/146)) ([8531e7e](https://github.com/appen-isen/studysen/commit/8531e7ece0331bd96a320e4bc4ffcfda66c36ef3))
+* Persist profile, absences and notification inbox stores ([5094c83](https://github.com/appen-isen/studysen/commit/5094c839adde1242ebb82985e3ef2e3ce631873d))
+* Queue WebAurion navigations, scrape registrations and absences ([977fbe4](https://github.com/appen-isen/studysen/commit/977fbe4b84d2e8ec44a2356cb9cf5407d5235c9e))
+* Restyle tab screens (home, clubs, notes, planning, profile) ([7ea54b8](https://github.com/appen-isen/studysen/commit/7ea54b8b19eab652bda47599291b4349ee57857e))
+* Rework date, planning and account utilities ([75f3c7b](https://github.com/appen-isen/studysen/commit/75f3c7bff3ad557fb72e9ba1d053cec93fc3ba55))
+* Rework modals, inputs and settings rows on new primitives ([810834a](https://github.com/appen-isen/studysen/commit/810834a50667bf9f21bdfc3096d781ae1d419cf0))
+* Set up NativeWind themes, portal host, and class name utility ([de67f07](https://github.com/appen-isen/studysen/commit/de67f07cd5cd52de1ff12f141a54829ec4bbcd28))
+* Show credits and notifications as bottom sheets ([4da1fa7](https://github.com/appen-isen/studysen/commit/4da1fa743950c1c80979e01eca99aa2682cb32f0))
+* Update planning views and slim the course detail modal ([43e1e65](https://github.com/appen-isen/studysen/commit/43e1e659f7986402b68738952bef6243adc7742d))
+* Update root navigation, login entry and post details ([13114a1](https://github.com/appen-isen/studysen/commit/13114a1f4f4ad4d10109a62abdb54c73222618a3))
+
+
+### Bug Fixes
+
+* Escape apostrophes in JSX and use useAnimatedValue for animations ([a5fb367](https://github.com/appen-isen/studysen/commit/a5fb367186de5ee6464ba44ac260f35528552518))
+* Escape apostrophes in JSX text and fix initial club post loading ([d44adb6](https://github.com/appen-isen/studysen/commit/d44adb6b7112cf64792f785f316fe61de609a987))
+* Fix error due to winter hour ([fc69b9f](https://github.com/appen-isen/studysen/commit/fc69b9f088189bd3c35a065310bf07072ef8a701))
+* Fix error due to winter hour ([#137](https://github.com/appen-isen/studysen/issues/137)) ([2a32385](https://github.com/appen-isen/studysen/commit/2a323850313515fc03777a8a30dbeac0c83dee1d))
+* Handle notification permissions and refresh reminders , fixes [#139](https://github.com/appen-isen/studysen/issues/139) ([cf6a528](https://github.com/appen-isen/studysen/commit/cf6a528baa7934f558be236528a2e85c97aa4fbc))
+* Make widget data bridge optional when running in Expo Go , fixes [#130](https://github.com/appen-isen/studysen/issues/130) ([a537ac2](https://github.com/appen-isen/studysen/commit/a537ac2077219ee61f37a270481adf4a1a074a3b))
+* Refine radio group and tab styling across themes ([41c3080](https://github.com/appen-isen/studysen/commit/41c3080ea72120eb63c033521ccff115e1bff136))
+* Remove dark-specific background styling from checkboxes ([4653aa5](https://github.com/appen-isen/studysen/commit/4653aa55ac0997781796fd159b7c525031f62537))
+* Remove dark-specific hover styling from default buttons on web ([6a40c27](https://github.com/appen-isen/studysen/commit/6a40c2701472b5ba23db779cb745ece8f337f7bd))
+* Remove notification token from registration logs ,  fixes [#138](https://github.com/appen-isen/studysen/issues/138) ([0caf8c3](https://github.com/appen-isen/studysen/commit/0caf8c3619ba433f834fa7c820187a6e0801e27d))
+* Remove stale nested typescript entries from lockfile ([f165f5e](https://github.com/appen-isen/studysen/commit/f165f5e5e2bc4a4eb53b896cc6024d6f643593b0))
+* Remove unnecessary shadow styling from outline toggle groups and toggles ([b875892](https://github.com/appen-isen/studysen/commit/b875892c4919300e7aabe1af76c3a53f9fb7d37d))
+* Respect notification permissions when refreshing course reminders , [#139](https://github.com/appen-isen/studysen/issues/139) ([6225b33](https://github.com/appen-isen/studysen/commit/6225b338e8ce00a4baa164a62bf19d4a667f7b63))
+* Simplify absences tab styling and shorten declaration button label with accessibility text ([adfb27d](https://github.com/appen-isen/studysen/commit/adfb27d2894a636fc9fc3748dfaf1534f2b87a59))
+* Suppress Bottom Sheet Reanimated dependency warnings on native in development ([9a57280](https://github.com/appen-isen/studysen/commit/9a572800ace33e94b728d8b498e7dcd4faeaddfc))
+* Use accent states for select triggers and neutralize the unchecked dark switch rail ([a665ebc](https://github.com/appen-isen/studysen/commit/a665ebc3d2a130ff7523ca0b4636a7ad23d221fd))
+* Use the current system theme when rendering Android widgets ([c0c6c60](https://github.com/appen-isen/studysen/commit/c0c6c60d70c97aa8c66728ee4abfa2c180f21333))
