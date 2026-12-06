@@ -9,6 +9,7 @@ import { prepareStartup, startDeferredSync } from "@/services/startup";
 import { initializeProfileStore } from "@/stores/profileStore";
 import { initializeAbsencesStore } from "@/stores/absencesStore";
 import { initializeInternationalStore } from "@/stores/internationalStore";
+import { initializeCacheStore } from "@/stores/cacheStore";
 import { initializeNotificationsInbox } from "@/stores/notificationsInboxStore";
 import { useAppFonts } from "@/hooks/useAppFonts";
 import { Stack } from "expo-router";
@@ -18,6 +19,8 @@ import { ThemeProvider } from "@/providers/ThemeProvider";
 import { LaunchScreen } from "@/components/LaunchScreen";
 import { useNotificationRouting } from "@/hooks/useNotificationRouting";
 import "react-native-reanimated";
+// Définit la tâche de fond (planning, notes) dès le chargement de l'app
+import "@/services/backgroundSync";
 
 //Layout par défaut de l'application
 export { ErrorBoundary } from "expo-router";
@@ -45,6 +48,7 @@ export default function RootLayout() {
                 initializeProfileStore(),
                 initializeAbsencesStore(),
                 initializeInternationalStore(),
+                initializeCacheStore(),
                 initializeNotificationsInbox(),
                 // Premier écran (accueil ou connexion), décidé avant d'afficher quoi que ce soit
                 prepareStartup()

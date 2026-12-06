@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { useRouter } from "expo-router";
 import { DateTimeField } from "@/components/DateTimeField";
@@ -15,7 +15,12 @@ import useInternationalStore, {
     restoreDraftValues,
     sameValues
 } from "@/stores/internationalStore";
+import { peekCache } from "@/stores/cacheStore";
 import useSessionStore from "@/stores/sessionStore";
+import {
+    getInternationalFormInfo,
+    getInternationalPeriods
+} from "@/services/webaurionCache";
 import { getResponsiveMaxWidth } from "@/utils/responsive";
 import { getUserErrorMessage } from "@/webAurion/api/errors";
 import {
@@ -53,17 +58,44 @@ function initialValues(fields: EventField[]): EventValues {
     return values;
 }
 
+// Saisie de départ d'un formulaire, complétée par le brouillon s'il existe
+function prepareForm(form: EventFormInfo) {
+    const baseline = initialValues(form.fields);
+    const draft = useInternationalStore.getState().draft;
+    return {
+        baseline,
+        values: draft
+            ? { ...baseline, ...restoreDraftValues(draft, form.fields) }
+            : baseline,
+        weeksEdited: draft?.weeksEdited === true
+    };
+}
+
 // « Saisir une période FISE » : formulaire WebAurion, champ par champ
 export default function InternationalNew() {
     const router = useRouter();
     const session = useSessionStore((state) => state.session);
-    const [info, setInfo] = useState<EventFormInfo | null>(null);
+    // Formulaire déjà lu (cache) : la page s'affiche tout de suite, avec la
+    // saisie de départ et le brouillon éventuel
+    const [initial] = useState(() => {
+        const cached = peekCache("internationalForm")?.data;
+        return cached ? { info: cached, ...prepareForm(cached) } : null;
+    });
+    const [info, setInfo] = useState<EventFormInfo | null>(
+        initial?.info ?? null
+    );
     const [loadError, setLoadError] = useState("");
-    const [values, setValues] = useState<EventValues>({});
+    const [values, setValues] = useState<EventValues>(initial?.values ?? {});
     // Saisie de départ (sans brouillon) : revenir à elle efface le brouillon
-    const [baseline, setBaseline] = useState<EventValues | null>(null);
+    const [baseline, setBaseline] = useState<EventValues | null>(
+        initial?.baseline ?? null
+    );
     // Durée modifiée à la main : on ne la recalcule plus depuis les dates
-    const [weeksEdited, setWeeksEdited] = useState(false);
+    const [weeksEdited, setWeeksEdited] = useState(
+        initial?.weeksEdited ?? false
+    );
+    // Saisie déjà préparée : une relecture plus récente ne l'efface pas
+    const initialized = useRef(initial !== null);
     const [proof, setProof] = useState<Proof | null>(null);
     const [missing, setMissing] = useState<string[]>([]);
     const [sending, setSending] = useState(false);
@@ -76,26 +108,22 @@ export default function InternationalNew() {
 
     const load = useCallback(() => {
         if (!session) return;
-        session
-            .fetchInternationalFormInfo()
+        // Cache récent : aucune requête ; sinon relecture (ou celle déjà
+        // lancée par le préchargement de « Moi à l'international »)
+        getInternationalFormInfo()
             .then((form) => {
                 setInfo(form);
-                // Saisie gardée d'une visite précédente, par-dessus les valeurs de départ
-                const start = initialValues(form.fields);
-                const draft = useInternationalStore.getState().draft;
-                setBaseline(start);
-                setValues(
-                    draft
-                        ? {
-                              ...start,
-                              ...restoreDraftValues(draft, form.fields)
-                          }
-                        : start
-                );
-                if (draft?.weeksEdited) setWeeksEdited(true);
+                if (initialized.current) return;
+                initialized.current = true;
+                const prepared = prepareForm(form);
+                setBaseline(prepared.baseline);
+                setValues(prepared.values);
+                setWeeksEdited(prepared.weeksEdited);
             })
             .catch((cause) => {
                 console.warn("International form unavailable:", cause);
+                // Formulaire en cache déjà affiché : l'envoi le relira
+                if (initialized.current) return;
                 setLoadError(
                     getUserErrorMessage(
                         cause,
@@ -164,6 +192,10 @@ export default function InternationalNew() {
             await session.submitInternationalPeriod(values, proof ?? undefined);
             setSuccessVisible(true);
             useInternationalStore.getState().clearDraft();
+            // Liste relue tout de suite : la nouvelle période y sera au retour
+            getInternationalPeriods({ force: true }).catch((cause) =>
+                console.warn("International periods refresh failed:", cause)
+            );
         } catch (cause) {
             console.warn("International period submission failed:", cause);
             setError(
