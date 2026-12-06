@@ -15,11 +15,16 @@ const mockStartAutoSync = jest.fn();
 jest.mock("@/services/syncService", () => ({
     startAutoSync: () => mockStartAutoSync()
 }));
+const mockEnableBackgroundSync = jest.fn(async () => undefined);
+jest.mock("@/services/backgroundSync", () => ({
+    enableBackgroundSync: () => mockEnableBackgroundSync()
+}));
 
 beforeEach(() => {
     delete mockSecureStore.username;
     delete mockSecureStore.password;
     mockStartAutoSync.mockClear();
+    mockEnableBackgroundSync.mockClear();
 });
 
 describe("startup route", () => {
@@ -33,6 +38,8 @@ describe("startup route", () => {
         startDeferredSync();
         startDeferredSync();
         expect(mockStartAutoSync).toHaveBeenCalledTimes(1);
+        // Planning et notes relus aussi quand l'app est fermée
+        expect(mockEnableBackgroundSync).toHaveBeenCalledTimes(1);
     });
 
     it("opens the login screen without saved credentials", async () => {
@@ -40,6 +47,7 @@ describe("startup route", () => {
         expect(getStartupRoute()).toBe("/login");
         startDeferredSync();
         expect(mockStartAutoSync).not.toHaveBeenCalled();
+        expect(mockEnableBackgroundSync).not.toHaveBeenCalled();
     });
 
     it("opens the login screen when only part of the credentials remains", async () => {
