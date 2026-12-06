@@ -42,6 +42,48 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
+      # release-please crée un tag léger NON signé via l'API : on le remplace
+      # par un tag annoté signé GPG → badge « Verified » sur GitHub.
+      # Secret attendu : GPG_PRIVATE_KEY (export armored, clé sans passphrase).
+      # La clé publique doit être enregistrée en « GPG key » sur le compte
+      # GitHub du signataire.
+      - uses: actions/checkout@v7
+        if: steps.release.outputs.release_created == 'true'
+        with:
+          fetch-depth: 0
+
+      - name: Importer la clé GPG de signature
+        id: gpg-import
+        # secrets ne peut pas être testé dans `if:` → variable d'env intermédiaire
+        env:
+          HAS_GPG: ${{ secrets.GPG_PRIVATE_KEY != '' }}
+        if: steps.release.outputs.release_created == 'true' && env.HAS_GPG == 'true'
+        uses: crazy-max/ghaction-import-gpg@v6
+        with:
+          gpg_private_key: ${{ secrets.GPG_PRIVATE_KEY }}
+          git_user_signingkey: true
+          git_tag_gpgsign: true
+
+      - name: Tag annoté signé
+        # Ne tourne que si la clé a bien été importée au step précédent
+        env:
+          HAS_GPG: ${{ secrets.GPG_PRIVATE_KEY != '' }}
+          TAG: ${{ steps.release.outputs.tag_name }}
+          SHA: ${{ steps.release.outputs.sha }}
+          PUSH_TOKEN: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
+        if: steps.release.outputs.release_created == 'true' && env.HAS_GPG == 'true'
+        run: |
+          set -e
+          git config user.name "sony-level"
+          git config user.email "116947405+sony-level@users.noreply.github.com"
+          git fetch origin "$SHA"
+          # Tag annoté + signature GPG, puis vérification locale avant push
+          git tag -s "$TAG" "$SHA" -m "Studysen $TAG"
+          git tag -v "$TAG"
+          # Remplace le tag léger non signé (suppression + push du signé)
+          git push "https://x-access-token:${PUSH_TOKEN}@github.com/${{ github.repository }}.git" \
+            ":refs/tags/$TAG" "refs/tags/$TAG"
+
       - name: Résumé de la release
         if: steps.release.outputs.release_created == 'true'
         env:
@@ -50,6 +92,8 @@ jobs:
         run: |
           {
             echo "### Release $VERSION publiée (tag \`$TAG\`)"
+            echo ""
+            echo "Tag annoté **signé GPG** si GPG_PRIVATE_KEY est configurée (badge Verified), sinon tag léger API."
             echo ""
             echo "Builds natifs et soumission aux stores : workflow EAS \`production.yml\`, déclenché par le tag"
             echo "https://expo.dev/accounts/appen/projects/studysen/workflows"
