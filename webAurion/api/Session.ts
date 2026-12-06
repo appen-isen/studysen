@@ -26,13 +26,17 @@ import {
     buildMultipartBody,
     buildUnavailabilityParams,
     getAddButton,
+    getConsultButton,
+    describePage,
     getFormErrors,
     getPageState,
     getPartialViewState,
     isUnavailabilityForm,
+    isUnavailabilityReadPage,
     parseAbsences,
     parseUnavailability,
     parseUnavailabilityForm,
+    readPartialResponse,
     resolveReason,
     Unavailability,
     UnavailabilityForm,
@@ -50,17 +54,17 @@ import type { ProfileGender } from "@/utils/avatar";
 import { sendTauriCommand } from "@/utils/desktop";
 import { fetch } from "expo/fetch";
 import { bytesToBase64 } from "@/utils/base64";
+import { AurionError, AurionFormError, AurionHttpError } from "./errors";
 
 // Page du formulaire d'indisponibilité (adresse des envois une fois la page ouverte)
 const UNAVAILABILITY_PAGE = "/faces/FormulaireIndisponibilite.xhtml";
 
-// Erreur de validation renvoyée par WebAurion (messages à montrer tels quels)
-export class AurionFormError extends Error {
-    constructor(public readonly messages: string[]) {
-        super(messages.join("\n"));
-        this.name = "AurionFormError";
-    }
-}
+export {
+    AurionError,
+    AurionFormError,
+    AurionHttpError,
+    getUserErrorMessage
+} from "./errors";
 
 // Suivi manuel des redirections (voir fetchText)
 const MAX_REDIRECTS = 10;
@@ -162,15 +166,25 @@ export class Session {
             // de la première adresse, et les cookies posés pendant une redirection
             // (session WebAurion, identité ISEN) n'étaient jamais renvoyés.
             for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-                const res = await fetch(currentUrl, {
-                    method,
-                    headers,
-                    body,
-                    // S'assurer que les cookies de session sont envoyés/stockés
-                    credentials: "include",
-                    redirect: "manual",
-                    signal: controller.signal
-                });
+                let res: Awaited<ReturnType<typeof fetch>>;
+                try {
+                    res = await fetch(currentUrl, {
+                        method,
+                        headers,
+                        body,
+                        // S'assurer que les cookies de session sont envoyés/stockés
+                        credentials: "include",
+                        redirect: "manual",
+                        signal: controller.signal
+                    });
+                } catch (cause) {
+                    throw controller.signal.aborted
+                        ? new AurionError("timeout", `Timeout for ${url}`)
+                        : new AurionError(
+                              "network",
+                              `Network error for ${url}: ${String(cause)}`
+                          );
+                }
 
                 const location = res.headers?.get("location");
                 if (REDIRECT_STATUSES.has(res.status) && location) {
@@ -191,21 +205,26 @@ export class Session {
                     continue;
                 }
 
-                const text = await res.text();
-                // En cas d'erreur HTTP
+                const text = await res.text().catch((cause) => {
+                    throw controller.signal.aborted
+                        ? new AurionError("timeout", `Timeout for ${url}`)
+                        : new AurionError(
+                              "network",
+                              `Network error for ${url}: ${String(cause)}`
+                          );
+                });
+                // En cas d'erreur HTTP : le corps (page HTML) ne va qu'aux journaux
                 if (!res.ok) {
-                    const err = new Error(
-                        `HTTP ${res.status} ${
-                            res.statusText
-                        } for ${url} — ${text.slice(0, 256)}`
-                    );
-                    (err as any).status = res.status;
-                    (err as any).statusText = res.statusText;
+                    const err = new AurionHttpError(res.status, url, text);
+                    console.warn(err.message, text.slice(0, 256));
                     throw err;
                 }
                 return text as unknown as string;
             }
-            throw new Error(`Trop de redirections pour ${url}`);
+            throw new AurionError(
+                "unexpected",
+                `Trop de redirections pour ${url}`
+            );
         } finally {
             clearTimeout(id);
         }
@@ -249,7 +268,11 @@ export class Session {
         if (isKeycloakLoginPage(page)) {
             const action = getKeycloakLoginAction(page);
             if (!action) {
-                throw new Error("Formulaire de connexion ISEN introuvable");
+                throw new AurionError(
+                    "unexpected",
+                    "Formulaire de connexion ISEN introuvable",
+                    "La page de connexion ISEN est introuvable. Réessayez plus tard."
+                );
             }
             params.append("credentialId", "");
             page = await this.sendPOST<string>(action, params);
@@ -263,7 +286,7 @@ export class Session {
                 // Autre motif que les identifiants (délai expiré, compte bloqué...) :
                 // on remonte le message exact de l'ISEN au lieu de "mot de passe incorrect"
                 if (message && !isInvalidCredentialsMessage(message)) {
-                    throw new Error(message);
+                    throw new AurionError("rejected", message, message);
                 }
                 return false;
             }
@@ -272,8 +295,10 @@ export class Session {
         // 3. Vérification stricte : sans le nom de l'utilisateur, la page n'est pas WebAurion
         const name = getName(page);
         if (!name) {
-            throw new Error(
-                "Connexion ISEN : page inattendue après l'authentification"
+            throw new AurionError(
+                "unexpected",
+                "Connexion ISEN : page inattendue après l'authentification",
+                "La connexion à WebAurion n'a pas abouti. Réessayez plus tard."
             );
         }
         this.username = name;
@@ -300,13 +325,13 @@ export class Session {
     // (1ère phase) Besoin de simuler le clic sur la sidebar pour obtenir le ViewState nécessaire aux fonctionnements des reqûetes
     public sendSidebarRequest(
         subMenuId: string,
-        viewState: string
+        viewState: string,
+        commandId = "j_idt46"
     ): Promise<string> {
         return new Promise<string>(async (resolve, reject) => {
             try {
-                // 1 ère sidebar: formId = j_idt46, renderId = sidebar
                 const params = getJSFFormParams(
-                    "j_idt46",
+                    commandId,
                     "sidebar",
                     viewState
                 );
@@ -520,55 +545,68 @@ export class Session {
             expect
         }: { from?: string; expect?: (page: string) => boolean } = {}
     ): Promise<string> {
-        if (expect) {
-            const direct = async (page: string, fallbackAction: string) => {
-                const menuId = getSidebarMenuId(page, labels);
-                const pageViewState = getViewState(page);
-                if (!menuId || !pageViewState) return null;
-                const params = new URLSearchParams();
-                params.append("form", "form");
-                params.append("javax.faces.ViewState", pageViewState);
-                params.append("form:sidebar", "form:sidebar");
-                params.append("form:sidebar_menuid", menuId);
-                const result = await this.sendPOST<string>(
-                    getFormAction(page) ?? fallbackAction,
-                    params
-                );
-                return expect(result) ? result : null;
-            };
-            const fromPage = from
-                ? await direct(from, "/faces/Planning.xhtml")
-                : null;
-            if (fromPage) return fromPage;
-            const planning = await this.sendGET<string>(
-                "/faces/Planning.xhtml"
+        const submitMenu = (
+            page: string,
+            menuId: string,
+            viewState: string
+        ) => {
+            const params = new URLSearchParams(getPageState(page).hidden);
+            params.set("form", "form");
+            params.set("javax.faces.ViewState", viewState);
+            params.set("form:sidebar", "form:sidebar");
+            params.set("form:sidebar_menuid", menuId);
+            return this.sendPOST<string>(
+                getFormAction(page) ?? "/faces/Planning.xhtml",
+                params
             );
-            const fromPlanning = await direct(
-                planning,
-                "/faces/Planning.xhtml"
-            );
-            if (fromPlanning) return fromPlanning;
+        };
+
+        const direct = async (page: string) => {
+            const menuId = getSidebarMenuId(page, labels);
+            const viewState = getViewState(page);
+            if (!expect || !menuId || !viewState) return null;
+            const result = await submitMenu(page, menuId, viewState);
+            return expect(result) ? result : null;
+        };
+        if (from && expect) {
+            const result = await direct(from);
+            if (result) return result;
         }
 
-        const entryPage = await this.sendGET<string>("/faces/Planning.xhtml");
+        let entryPage = await this.sendGET<string>("/faces/Planning.xhtml");
+        if (expect && getSidebarMenuId(entryPage, labels)) {
+            const result = await direct(entryPage);
+            if (result) return result;
+            // Le POST a pu changer la vue active. Repartir du planning.
+            entryPage = await this.sendGET<string>("/faces/Planning.xhtml");
+        }
         const viewState = getViewState(entryPage);
         if (!viewState) throw new Error("Viewstate not found (menu)");
 
+        const commandId = entryPage.match(
+            /chargerSousMenu\s*=\s*function\s*\([^)]*\)\s*\{\s*PrimeFaces\.ab\(\{s:["']form:([^"']+)["']/
+        )?.[1];
         const sidebar = await this.sendSidebarRequest(
             SIDEBAR_SUBMENUS[rubric],
-            viewState
+            viewState,
+            commandId
         );
-        const subMenuId = getSidebarMenuId(sidebar, labels);
+        const sidebarHtml = readPartialResponse(sidebar).html;
+        const subMenuId = getSidebarMenuId(sidebarHtml, labels);
         if (!subMenuId) {
             throw new Error(
                 "Sidebar menu ID not found (menus reçus : " +
-                    (getSidebarMenuItems(sidebar)
+                    (getSidebarMenuItems(sidebarHtml)
                         .map((item) => item.label)
                         .join(", ") || "aucun") +
                     ")"
             );
         }
-        return this.sendSidebarSubmenuPage(subMenuId, viewState);
+        return submitMenu(
+            entryPage,
+            subMenuId,
+            getPartialViewState(sidebar) ?? viewState
+        );
     }
 
     // Inscriptions PROMOTION de l'année en cours (Scolarité) : source officielle
@@ -611,11 +649,17 @@ export class Session {
         });
     }
 
-    private openUnavailabilityPage(from?: string): Promise<string> {
+    private openUnavailabilityPage(
+        from?: string,
+        forEntry = false
+    ): Promise<string> {
         return this.openSidebarPage("schooling", MENU_LABELS.unavailability, {
             from,
             expect: (page) =>
-                /FormulaireIndisponibilite/.test(getFormAction(page) ?? "")
+                forEntry
+                    ? isUnavailabilityForm(page) ||
+                      isUnavailabilityReadPage(page)
+                    : getFormAction(page) === UNAVAILABILITY_PAGE
         });
     }
 
@@ -672,38 +716,86 @@ export class Session {
 
     // Ouvre un formulaire de déclaration vierge (clic sur « Ajouter » si besoin)
     private async openUnavailabilityForm(): Promise<UnavailabilityForm> {
-        let page = await this.openUnavailabilityPage();
-        if (!isUnavailabilityForm(page)) {
-            const addButton = getAddButton(page);
-            if (!addButton) {
+        let page = await this.openUnavailabilityPage(undefined, true);
+        const opened = (html: string) =>
+            isUnavailabilityForm(html) || isUnavailabilityReadPage(html);
+        // Liste « Mes indisponibilités » (dès qu'il y a plusieurs déclarations) :
+        // son « Ajouter » fait échouer WebAurion (IndexOutOfBoundsException).
+        // On ouvre la fiche d'une déclaration (« Consulter »), dont le bouton
+        // « Ajouter » donne un formulaire vierge, comme sur le site.
+        const consult = async (list: string): Promise<string | null> => {
+            const consultButton = getConsultButton(list);
+            const { viewState, hidden } = getPageState(list);
+            if (!consultButton || !viewState) return null;
+            const params = new URLSearchParams(hidden);
+            params.set(consultButton, consultButton);
+            params.set("javax.faces.ViewState", viewState);
+            const result = await this.sendPOST<string>(
+                getFormAction(list) ?? UNAVAILABILITY_PAGE,
+                params
+            );
+            if (!opened(result)) {
                 console.warn(
-                    "Bouton « Add » introuvable. Début de la page :",
-                    page.replace(/\s+/g, " ").slice(0, 300)
-                );
-                throw new Error(
-                    "WebAurion ne propose pas d'ajouter une indisponibilité."
+                    `« ${consultButton} » n'a pas ouvert de fiche. Page reçue :\n  ` +
+                        describePage(result)
                 );
             }
+            return result;
+        };
+        if (!opened(page)) {
+            const menuPage = page;
+            // 1. La liste ouverte par le menu
+            page = (await consult(menuPage)) ?? menuPage;
+            // 2. Sinon, la page rechargée (son état courant)
+            if (!opened(page)) {
+                const reloaded =
+                    await this.sendGET<string>(UNAVAILABILITY_PAGE);
+                page = opened(reloaded)
+                    ? reloaded
+                    : ((await consult(reloaded)) ?? reloaded);
+                if (!opened(page)) {
+                    console.warn(
+                        "Fiche « Mes indisponibilités » introuvable.\nPage du menu :\n  " +
+                            describePage(menuPage) +
+                            "\nPage rechargée :\n  " +
+                            describePage(reloaded)
+                    );
+                }
+            }
+        }
+        const addButton = isUnavailabilityReadPage(page)
+            ? getAddButton(page)
+            : null;
+        if (addButton) {
             const { viewState, hidden } = getPageState(page);
-            const params = new URLSearchParams();
-            for (const [name, value] of hidden) params.append(name, value);
-            params.append(addButton, addButton);
-            params.append("javax.faces.ViewState", viewState);
-            // 1. Clic envoyé comme un formulaire classique (réponse : page complète)
-            page = await this.sendPOST<string>(UNAVAILABILITY_PAGE, params);
-            // 2. Sinon, comme le site : requête AJAX PrimeFaces, qui renvoie
-            //    une redirection ou la page entière dans une réponse partielle
+            if (!viewState) {
+                throw new AurionError(
+                    "unexpected",
+                    "Missing ViewState on unavailability page",
+                    "WebAurion a renvoyé un formulaire incomplet. Réessayez plus tard."
+                );
+            }
+            const params = new URLSearchParams(hidden);
+            params.set(addButton, addButton);
+            params.set("javax.faces.ViewState", viewState);
+            page = await this.clickAjax(addButton, params);
+            const errors = getFormErrors(page);
+            if (errors.length) throw new AurionFormError(errors);
             if (!isUnavailabilityForm(page)) {
-                page = await this.clickAjax(addButton, params);
+                page = await this.sendGET<string>(UNAVAILABILITY_PAGE);
             }
         }
         const form = parseUnavailabilityForm(page);
         if (!form) {
-            console.warn(
-                "Formulaire d'indisponibilité introuvable. Début de la page :",
-                page.replace(/\s+/g, " ").slice(0, 300)
+            throw new AurionError(
+                "unexpected",
+                isUnavailabilityReadPage(page)
+                    ? "WebAurion a renvoyé le formulaire en lecture"
+                    : isUnavailabilityForm(page)
+                      ? "WebAurion a renvoyé un formulaire sans les champs attendus"
+                      : "WebAurion n'a pas renvoyé de formulaire après navigation et rechargement",
+                "WebAurion n’a pas ouvert le formulaire de saisie. Ouvrez « Mes indisponibilités » dans WebAurion pour vérifier si vous pouvez y ajouter votre justificatif."
             );
-            throw new Error("Formulaire d'indisponibilité introuvable.");
         }
         return form;
     }
@@ -711,13 +803,16 @@ export class Session {
     // Clic AJAX PrimeFaces sur un bouton ; renvoie la page obtenue (redirection suivie)
     private async clickAjax(
         button: string,
-        formParams: URLSearchParams
+        formParams: URLSearchParams,
+        render?: string
     ): Promise<string> {
+        // Mêmes paramètres que PrimeFaces.ab({s, u}) : tout le formulaire est
+        // traité, seule la zone « u » est rendue (rien si le bouton n'en a pas)
         const params = new URLSearchParams(formParams);
         params.append("javax.faces.partial.ajax", "true");
         params.append("javax.faces.source", button);
         params.append("javax.faces.partial.execute", "@all");
-        params.append("javax.faces.partial.render", "@all");
+        if (render) params.append("javax.faces.partial.render", render);
         const response = await this.fetchText(UNAVAILABILITY_PAGE, {
             method: "POST",
             headers: {
@@ -727,20 +822,19 @@ export class Session {
             },
             body: params.toString()
         });
-        const redirect = response.match(/<redirect url="([^"]+)"/)?.[1];
+        const { redirect, error, html } = readPartialResponse(response);
+        if (error) {
+            throw new AurionError("server", `JSF error on ${button}: ${error}`);
+        }
         if (redirect) {
             return this.sendGET<string>(
                 resolveRedirectUrl(
-                    redirect.replace(/&amp;/g, "&"),
+                    redirect,
                     `${this.baseURL}${UNAVAILABILITY_PAGE}`
                 ).replace(this.baseURL, "")
             );
         }
-        // Page entière renvoyée dans la mise à jour de la racine
-        const root = response.match(
-            /<update id="javax\.faces\.ViewRoot"><!\[CDATA\[([\s\S]*?)\]\]><\/update>/
-        )?.[1];
-        return root ?? response;
+        return html;
     }
 
     // Motifs, champs obligatoires et aides du formulaire (lus sur un formulaire vierge, rien n'est envoyé)
@@ -758,14 +852,16 @@ export class Session {
                 defaultReason,
                 required,
                 description,
-                proofDescription
+                proofDescription,
+                evaluationField
             } = await this.openUnavailabilityForm();
             return {
                 reasonOptions,
                 defaultReason,
                 required,
                 description,
-                proofDescription
+                proofDescription,
+                evaluationLabel: evaluationField?.label ?? null
             };
         } finally {
             this.clearViewStateCache();
@@ -779,7 +875,11 @@ export class Session {
     ): Promise<string> {
         const upload = form.upload;
         if (!upload) {
-            throw new Error("WebAurion n'accepte pas de justificatif ici.");
+            throw new AurionError(
+                "rejected",
+                "Upload component not found",
+                "WebAurion n'accepte pas de justificatif ici."
+            );
         }
         const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
         if (
@@ -838,7 +938,9 @@ export class Session {
             return;
         }
         if (proof && Platform.OS === "web") {
-            throw new Error(
+            throw new AurionError(
+                "rejected",
+                "Proof upload unsupported on web",
                 "L'envoi de justificatif n'est pas disponible sur ordinateur."
             );
         }
@@ -847,19 +949,26 @@ export class Session {
             const viewState = proof
                 ? await this.uploadProof(form, proof)
                 : form.viewState;
-            const page = await this.sendPOST<string>(
-                UNAVAILABILITY_PAGE,
+            // « Validate » comme le site : clic AJAX PrimeFaces (le bouton
+            // n'est pas prévu pour un envoi classique)
+            const page = await this.clickAjax(
+                form.validateButton,
                 buildUnavailabilityParams(
                     { ...form, viewState },
                     // Motif par défaut du formulaire si l'app n'a pas pu lire la liste
                     { ...values, reason: resolveReason(form, values.reason) }
-                )
+                ),
+                // Zone mise à jour par « Validate » sur le site
+                "form:Center"
             );
             const errors = getFormErrors(page);
             if (errors.length) throw new AurionFormError(errors);
-            // Toujours en saisie, sans message : l'enregistrement n'est pas confirmé
-            if (isUnavailabilityForm(page)) {
-                throw new Error(
+            // Toujours en saisie sans message, ou réponse vide :
+            // l'enregistrement n'est pas confirmé
+            if (!page.trim() || isUnavailabilityForm(page)) {
+                throw new AurionError(
+                    "unexpected",
+                    "Unavailability not confirmed",
                     "WebAurion n'a pas confirmé l'enregistrement. Vérifiez sur WebAurion avant de réessayer."
                 );
             }
