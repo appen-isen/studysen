@@ -22,6 +22,8 @@ jest.mock("@/services/syncService", () => ({
 }));
 jest.mock("@/utils/widgetSync", () => ({
     clearPlanningWidgets: jest.fn(),
+    clearNotesForSiri: jest.fn(),
+    syncNotesToSiri: jest.fn(),
     syncPlanningWidgets: jest.fn()
 }));
 
