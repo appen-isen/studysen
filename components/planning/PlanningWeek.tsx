@@ -8,7 +8,12 @@ import {
     groupEventsByDay,
     updatePlanningForListMode
 } from "@/utils/planning";
-import { formatDateToLocalTime, getWorkdayFromOffset } from "@/utils/date";
+import {
+    formatDateToLocalTime,
+    getParisHourFraction,
+    getWorkdayFromOffset,
+    WEEK_DAY_LABELS
+} from "@/utils/date";
 import { AnimatedPressable } from "../Buttons";
 import { getSubjectColor } from "@/utils/colors";
 import { getResponsiveMaxWidth } from "@/utils/responsive";
@@ -42,11 +47,6 @@ type EventMeta = {
     end: number;
     column: number;
 };
-
-function getHourFractionFromTimestamp(timestamp: number) {
-    const date = new Date(timestamp);
-    return date.getHours() + date.getMinutes() / 60 + date.getSeconds() / 3600;
-}
 
 function positionDayEvents(
     events: PlanningEvent[] = [],
@@ -93,7 +93,7 @@ function positionDayEvents(
                 durationInHours * pixelPerHour,
                 MIN_EVENT_HEIGHT
             );
-            const startHour = getHourFractionFromTimestamp(meta.start);
+            const startHour = getParisHourFraction(meta.start);
             const offsetInHours = Math.max(0, startHour - HOURS[0]);
             const top = offsetInHours * pixelPerHour;
             const height = Math.min(rawHeight, Math.max(totalHeight - top, 0));
@@ -144,8 +144,11 @@ function positionDayEvents(
 export default function PlanningWeek(props: {
     events: PlanningEvent[];
     startDate: Date;
+    // Nombre de jours affichés dans l'en-tête (5, ou 6 avec le samedi)
+    dayCount?: number;
     setSelectedEvent: (event: PlanningEvent) => void;
 }) {
+    const dayCount = props.dayCount ?? WEEK_DAY_LABELS.length;
     const colors = useColors();
     const calendarStyles = useMemo(
         () => createCalendarStyles(colors),
@@ -160,7 +163,8 @@ export default function PlanningWeek(props: {
     // Mesure du conteneur pour convertir les heures en pixels
     const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
     const PIXEL_PER_HOUR = containerSize.height / HOURS.length;
-    const DAY_COLUMN_WIDTH = containerSize.width / 5;
+    // Une colonne par jour de l'en-tête
+    const DAY_COLUMN_WIDTH = containerSize.width / dayCount;
 
     function handleLayout(e: LayoutChangeEvent) {
         const { height, width } = e.nativeEvent.layout;
@@ -193,8 +197,8 @@ export default function PlanningWeek(props: {
                 ))}
             </View>
             {/* For each days of the week */}
-            {[0, 1, 2, 3, 4].map((offset, dayIndex) => (
-                <View style={calendarStyles.dayColumn} key={dayIndex}>
+            {WEEK_DAY_LABELS.slice(0, dayCount).map((_, offset) => (
+                <View style={calendarStyles.dayColumn} key={offset}>
                     {PIXEL_PER_HOUR > 0 &&
                         DAY_COLUMN_WIDTH > 0 &&
                         positionDayEvents(
@@ -336,7 +340,7 @@ const createCalendarStyles = (colors: ColorPalette) =>
             alignSelf: "center",
             marginHorizontal: "auto",
             flexDirection: "row",
-            gap: 2
+            gap: 3
         },
         dayColumn: {
             flex: 1,

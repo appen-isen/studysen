@@ -19,7 +19,7 @@ import {
 import { MaterialIcons } from "@expo/vector-icons";
 import { AnimatedPressable, Toggle } from "@/components/Buttons";
 import EventModal from "@/components/modals/EventModal";
-import { findEvent } from "@/utils/planning";
+import { findEvent, getVisibleWeekDays } from "@/utils/planning";
 import { usePlanningStore } from "@/stores/webaurionStore";
 import { syncData, updatePlanning } from "@/services/syncService";
 import { Page, PageHeader } from "@/components/Page";
@@ -41,6 +41,14 @@ export default function PlanningScreen() {
     );
 
     const [selectedEvent, setSelectedEvent] = useState<PlanningEvent | null>();
+
+    // Lundi → vendredi, plus le samedi s'il a des cours cette semaine
+    const weekDays = useMemo(
+        () => getVisibleWeekDays(planning, selectedMonday),
+        [planning, selectedMonday]
+    );
+    // Samedi masqué : on retombe sur le dernier jour affiché
+    const dayIndex = Math.min(selectedDayIndex, weekDays.length - 1);
 
     // Fonction pour changer la semaine affichée
     const handleWeekChange = (previous: boolean) => {
@@ -72,7 +80,6 @@ export default function PlanningScreen() {
                 />
             }
         >
-
             {/* En tête de la page */}
             <PageHeader title="Mes cours">
                 <Toggle
@@ -112,7 +119,9 @@ export default function PlanningScreen() {
                         </Text>{" "}
                         au{" "}
                         <Text style={timeStyles.weekImportant}>
-                            {formatDate(getEndDate(selectedMonday))}
+                            {formatDate(
+                                getEndDate(selectedMonday, weekDays.length)
+                            )}
                         </Text>
                     </Text>
                     {/* Flèche pour avancer d'une semaine */}
@@ -124,47 +133,45 @@ export default function PlanningScreen() {
                     </AnimatedPressable>
                 </View>
 
-                {/* Sélecteur de jour : une ligne de texte, lun → sam */}
+                {/* Sélecteur de jour : une ligne de texte, lun → ven (ou sam) */}
                 <View style={timeStyles.daysBox}>
-                    {["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"].map(
-                        (dayName, index) => {
-                            const day = new Date(
-                                selectedMonday.getTime() +
-                                    index * 24 * 60 * 60 * 1000
-                            );
-                            return (
-                                <AnimatedPressable
-                                    style={timeStyles.daysButton}
-                                    key={index}
-                                    onPress={() => setSelectedDayIndex(index)}
-                                    disabled={planningView === "week"}
+                    {weekDays.map((dayName, index) => {
+                        const day = new Date(
+                            selectedMonday.getTime() +
+                                index * 24 * 60 * 60 * 1000
+                        );
+                        return (
+                            <AnimatedPressable
+                                style={timeStyles.daysButton}
+                                key={index}
+                                onPress={() => setSelectedDayIndex(index)}
+                                disabled={planningView === "week"}
+                            >
+                                <Text
+                                    style={[
+                                        timeStyles.daysLabel,
+                                        index === dayIndex &&
+                                            planningView === "list" &&
+                                            timeStyles.daysLabelSelected
+                                    ]}
                                 >
-                                    <Text
-                                        style={[
-                                            timeStyles.daysLabel,
-                                            index === selectedDayIndex &&
-                                                planningView === "list" &&
-                                                timeStyles.daysLabelSelected
-                                        ]}
-                                    >
-                                        {isToday(day)
-                                            ? "Aujour."
-                                            : `${dayName}. ${day
-                                                  .getDate()
-                                                  .toString()
-                                                  .padStart(2, "0")}`}
-                                    </Text>
-                                </AnimatedPressable>
-                            );
-                        }
-                    )}
+                                    {isToday(day)
+                                        ? "Aujour."
+                                        : `${dayName}. ${day
+                                              .getDate()
+                                              .toString()
+                                              .padStart(2, "0")}`}
+                                </Text>
+                            </AnimatedPressable>
+                        );
+                    })}
                 </View>
             </View>
 
             {planningView === "list" ? (
                 <PlanningList
                     events={planning}
-                    selectedDay={selectedDayIndex}
+                    selectedDay={dayIndex}
                     startDate={selectedMonday}
                     //Affiche les informations d'un cours dans une modal
                     setSelectedEvent={(planningEvent) => {
@@ -183,6 +190,7 @@ export default function PlanningScreen() {
                 <PlanningWeek
                     events={planning}
                     startDate={selectedMonday}
+                    dayCount={weekDays.length}
                     setSelectedEvent={(planningEvent) => {
                         setSelectedEvent(findEvent(planning, planningEvent));
                     }}

@@ -1,3 +1,6 @@
+// Jours affichés dans le planning (lundi → samedi).
+export const WEEK_DAY_LABELS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"];
+
 // On récupère la date de début de semaine (lundi)
 export function getCloserMonday(date: Date): Date {
     const d = new Date(date);
@@ -13,10 +16,13 @@ export function getCloserMonday(date: Date): Date {
     return startDate;
 }
 
-// On récupère la date de fin de la semaine (semaine de travail = 5 jours)
-export function getEndDate(startDate: Date) {
+// On récupère la date du dernier jour affiché de la semaine (vendredi ou samedi)
+export function getEndDate(
+    startDate: Date,
+    dayCount: number = WEEK_DAY_LABELS.length
+) {
     const endDate = new Date(startDate);
-    endDate.setDate(startDate.getDate() + 4); // Ajouter 4 jours
+    endDate.setDate(startDate.getDate() + dayCount - 1);
     return endDate;
 }
 // Format de la date
@@ -63,6 +69,21 @@ export function formatDateToLocalTime(dateISO: string): string {
     const formatter = new Intl.DateTimeFormat("fr-FR", options);
     // Formate la date en heure et minutes
     return formatter.format(date);
+}
+
+const parisTimeFormatter = new Intl.DateTimeFormat("fr-FR", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone: "Europe/Paris"
+});
+
+// Heure décimale à Paris (8h30 -> 8.5), quel que soit le fuseau du téléphone.
+export function getParisHourFraction(timestamp: number): number {
+    const parts = parisTimeFormatter.formatToParts(new Date(timestamp));
+    const value = (type: string) =>
+        Number(parts.find((part) => part.type === type)?.value ?? 0);
+    return value("hour") + value("minute") / 60;
 }
 
 // Fonction pour obtenir un libellé de jour relatif
