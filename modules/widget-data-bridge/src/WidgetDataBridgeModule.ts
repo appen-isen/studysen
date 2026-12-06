@@ -6,6 +6,10 @@ declare class WidgetDataBridgeModule extends NativeModule<{}> {
     setPlanningSnapshot(json: string): void;
     // Supprime le snapshot stocké (ex: déconnexion)
     clearPlanningSnapshot(): void;
+    // Écrit le snapshot JSON des notes dans l'App Group, lu par Siri
+    setNotesSnapshot(json: string): void;
+    // Supprime le snapshot des notes (ex: déconnexion)
+    clearNotesSnapshot(): void;
 }
 
 // Expo Go n'embarque pas le module natif des widgets.

@@ -6,7 +6,9 @@ import {
     saveStateToStorage
 } from "./storage";
 import {
+    clearNotesForSiri,
     clearPlanningWidgets,
+    syncNotesToSiri,
     syncPlanningToWidgets
 } from "@/utils/widgetSync";
 
@@ -43,10 +45,12 @@ export const useNotesStore = create<NotesState>()((set) => ({
     setNotes: (notes) => {
         set({ notes });
         saveStateToStorage("notes", notes);
+        syncNotesToSiri(notes);
     }, // Modifie les notes
     clearNotes: () => {
         set({ notes: [] });
         clearStateFromStorage("notes");
+        clearNotesForSiri();
     } // Supprime les notes
 }));
 
@@ -61,5 +65,8 @@ export async function initializeWebaurionStores() {
 
     if (initialNotesState) {
         useNotesStore.setState({ notes: initialNotesState });
+        // Les utilisateurs déjà connectés ont des notes en cache : Siri
+        // peut y répondre sans attendre la prochaine synchronisation.
+        syncNotesToSiri(initialNotesState);
     }
 }

@@ -18,6 +18,8 @@ jest.mock("@/webAurion/api/Session", () => ({
 }));
 jest.mock("@/utils/widgetSync", () => ({
     clearPlanningWidgets: jest.fn(),
+    clearNotesForSiri: jest.fn(),
+    syncNotesToSiri: jest.fn(),
     syncPlanningWidgets: jest.fn()
 }));
 
