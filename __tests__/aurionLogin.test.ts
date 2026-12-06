@@ -1,4 +1,5 @@
 import Session from "@/webAurion/api/Session";
+import { UNAVAILABILITY_FORM_PAGE, UNAVAILABILITY_READ_PAGE } from "@/webAurion/__fixtures__/aurionAbsences";
 import {
     getKeycloakError,
     getKeycloakLoginAction,
@@ -183,5 +184,46 @@ describe("Session.login (ISEN single sign-on fallback)", () => {
             response(keycloakPage("Action expirée. Merci de continuer la connexion."))
         );
         await expect(new Session().login("cmartin", "s3cret")).rejects.toThrow("Action expirée");
+    });
+});
+
+describe("Session.fetchUnavailabilityFormInfo", () => {
+    it("reopens Schooling when its first menu submission only returns the list", async () => {
+        const menu = `<a onclick="PrimeFaces.addSubmitParam('form',{'form:sidebar_menuid':'1_8'}).submit('form')">
+            <span class="ui-menuitem-text">My unavailability</span>
+        </a>`;
+        const planning = `<form id="form" action="/webAurion/faces/Planning.xhtml">
+            <input type="hidden" name="javax.faces.ViewState" value="planning-state">
+            <input type="hidden" name="form:idInit" value="planning-init">
+            ${menu}
+            <script>chargerSousMenu = function() {PrimeFaces.ab({s:"form:j_idt45",u:"form:sidebar"});}</script>
+        </form>`;
+        const list = `<form id="form" action="/webAurion/faces/FormulaireIndisponibilite.xhtml">
+            <button name="form:listAdd">Ajouter</button>
+        </form>`;
+        mockFetch
+            .mockResolvedValueOnce(response(planning))
+            .mockResolvedValueOnce(response(list))
+            .mockResolvedValueOnce(response(planning))
+            .mockResolvedValueOnce(response(`<partial-response><changes>
+                <update id="form:sidebar"><![CDATA[${menu}]]></update>
+                <update id="javax.faces.ViewState"><![CDATA[sidebar-state]]></update>
+            </changes></partial-response>`))
+            .mockResolvedValueOnce(response(UNAVAILABILITY_READ_PAGE))
+            .mockResolvedValueOnce(response(UNAVAILABILITY_FORM_PAGE));
+
+        await expect(new Session().fetchUnavailabilityFormInfo()).resolves.toMatchObject({
+            defaultReason: "12030120"
+        });
+        expect(calls()).toHaveLength(6);
+        const firstMenu = new URLSearchParams(calls()[1][1].body);
+        const secondMenu = new URLSearchParams(calls()[4][1].body);
+        expect(firstMenu.get("form:idInit")).toBe("planning-init");
+        expect(new URLSearchParams(calls()[3][1].body).get("javax.faces.source"))
+            .toBe("form:j_idt45");
+        expect(secondMenu.get("javax.faces.ViewState")).toBe("sidebar-state");
+        expect(secondMenu.get("form:sidebar_menuid")).toBe("1_8");
+        expect(new URLSearchParams(calls()[5][1].body).get("javax.faces.source"))
+            .toBe("form:j_idt228");
     });
 });
