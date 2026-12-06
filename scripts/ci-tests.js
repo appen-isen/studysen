@@ -6,6 +6,7 @@
 //
 // Sortie standard :
 //   "ALL"                    → jouer toute la suite (npm run test:ci)
+//   "NONE"                   → aucun fichier testable modifié (rien à jouer)
 //   __tests__/a __tests__/b… → jouer ces fichiers (jest --runTestsByPath)
 //
 // Règle :
@@ -96,6 +97,9 @@ const BY_DIR = {
     "lib/": ["tokens"],
     // Widgets Android (TSX) : test dédié + dépendances via findRelatedTests
     "widgets/": ["widgets"],
+    // Pipeline et script de sélection des tests : tout rejouer pour les valider
+    ".github/": "ALL",
+    "scripts/": "ALL",
     // Code natif / cibles hors Jest : on rejoue tout par sécurité
     "modules/": "ALL",
     "targets/": "ALL",
@@ -155,13 +159,16 @@ function main() {
     for (const f of changed) console.error(`  ${f}`);
 
     const available = availableTests();
-    const selected = new Set(CORE.filter((t) => available.has(t)));
+    const selected = new Set();
     let all = false;
+    // Au moins un fichier qui peut changer le résultat des tests
+    let testable = false;
 
     for (const file of changed) {
         // Un fichier de test modifié est joué tel quel
         const testMatch = file.match(/^__tests__\/(.+)\.test\.tsx?$/);
         if (testMatch) {
+            testable = true;
             if (available.has(testMatch[1])) selected.add(testMatch[1]);
             continue;
         }
@@ -169,10 +176,12 @@ function main() {
             all = true;
             break;
         }
-        if (IGNORED_EXT.test(file)) continue;
         const dir = Object.keys(BY_DIR).find((prefix) =>
             file.startsWith(prefix)
         );
+        // Pipeline (.github/*.yml) : rejouée même si l'extension est ignorée
+        if (IGNORED_EXT.test(file) && !(dir && BY_DIR[dir] === "ALL")) continue;
+        testable = true;
         if (!dir) {
             // Fichier de code hors des répertoires connus : suite complète
             if (/\.(tsx?|jsx?)$/.test(file)) {
@@ -194,6 +203,14 @@ function main() {
         console.log("ALL");
         return;
     }
+
+    if (!testable) {
+        console.error("→ Aucun fichier testable modifié : pas de tests");
+        console.log("NONE");
+        return;
+    }
+    // Noyau : joué dès qu'un fichier testable change
+    for (const t of CORE) if (available.has(t)) selected.add(t);
 
     const paths = new Set(
         [...selected].sort().map((t) => `__tests__/${available.get(t)}`)
