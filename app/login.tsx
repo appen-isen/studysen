@@ -34,6 +34,7 @@ import useSettingsStore from "@/stores/settingsStore";
 import { unregisterDeviceForNotifications } from "@/utils/notificationConfig";
 import { getResponsiveMaxWidth } from "@/utils/responsive";
 import { startAutoSync } from "@/services/syncService";
+import { getUserErrorMessage } from "@/webAurion/api/errors";
 
 const PASSWORD_RESET_URL =
     "https://web.isen-ouest.fr/password/index.php?action=sendtoken";
@@ -138,8 +139,12 @@ export default function LoginScreen() {
             .catch((e) => {
                 //Erreur de connexion
                 setAuthenticating(false);
+                console.warn("Login failed:", e);
                 setErrorMessage(
-                    "Une erreur est survenue lors de la connexion: " + e.message
+                    getUserErrorMessage(
+                        e,
+                        "Une erreur est survenue lors de la connexion. Réessayez dans quelques instants."
+                    )
                 );
             });
     };
