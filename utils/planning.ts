@@ -290,3 +290,12 @@ export function sortPlanningByDate(planning: PlanningEvent[]): PlanningEvent[] {
         (a, b) => new Date(a.start).getTime() - new Date(b.start).getTime()
     );
 }
+
+// Fenêtre glissante des 7 prochains jours : semaines à relire pour repérer
+// les changements de WebAurion. Le dimanche, la semaine « en cours » est déjà
+// la suivante (voir getCloserMonday) ; le vendredi et le samedi, les cours
+// du lundi qui vient sont dans la semaine suivante : on la relit aussi.
+export function planningWeeksToSync(now: Date = new Date()): number[] {
+    const day = now.getDay(); // 0 = dimanche ... 5 = vendredi, 6 = samedi
+    return day === 5 || day === 6 ? [0, 1] : [0];
+}

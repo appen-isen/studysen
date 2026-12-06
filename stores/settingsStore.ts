@@ -32,6 +32,8 @@ type Settings = {
     absenceNotifications: boolean;
     // Notification quand une nouvelle note apparaît sur WebAurion
     noteNotifications: boolean;
+    // Notification quand un cours change sur WebAurion (horaire, salle, ajout, retrait)
+    planningNotifications: boolean;
     // Rappels 48 h et 12 h avant la fin du délai de justification (72 h)
     absenceReminders: boolean;
     // Vœux de Noël et du Nouvel An (notifications locales)
@@ -70,6 +72,7 @@ function getDefaultSettings(): Settings {
         clubsNotifications: true,
         absenceNotifications: true,
         noteNotifications: true,
+        planningNotifications: true,
         absenceReminders: true,
         seasonalGreetings: true,
         seasonalDecorations: true,
