@@ -17,6 +17,10 @@
 <a href="https://apps.apple.com/us/app/studysen/id6753770477"><img alt="Télécharger sur l'App Store" height="50" src="https://tools.applemediaservices.com/api/badges/download-on-the-app-store/black/fr-fr?releaseDate=1727654400"></a>
 <a href="https://play.google.com/store/apps/details?id=fr.appen.studysen"><img alt="Disponible sur Google Play" height="50" src="https://play.google.com/intl/en_us/badges/static/images/badges/fr_badge_web_generic.png"></a>
 
+<br><br>
+
+<img alt="Aperçu de Studysen : planning du jour, notes par semestre et profil étudiant" src="assets/images/store-screenshots-preview.webp" width="100%">
+
 </div>
 
 ## Fonctionnalités
@@ -32,7 +36,7 @@ Les responsables communication des clubs gèrent leurs événements via l'espace
 
 ## Démarrage rapide
 
-**Prérequis** : Node.js ≥ 20, Git, un compte Expo et [`eas-cli`](https://docs.expo.dev/build/setup/) (`npm i -g eas-cli`).
+**Prérequis** : Node.js 24 (même version que la CI et les builds EAS), Git, un compte Expo et [`eas-cli`](https://docs.expo.dev/build/setup/) (`npm i -g eas-cli`).
 
 ```bash
 # 1. Cloner et installer
@@ -58,6 +62,10 @@ npm start
 | `npm run pretty` | Formatage Prettier |
 | `npm run build-dev` / `build-preview` / `build-prod` | Builds EAS (dev, preview, production) |
 | `npm run update-preview` / `update-production` | Mise à jour OTA (EAS Update) |
+
+## Versions et publication
+
+Les versions sont calculées par Release Please à partir des messages de commit. À la fusion de la PR de release, le tag `X.Y.Z` déclenche le workflow EAS [`production.yml`](.eas/workflows/production.yml) : vérifications, builds iOS et Android, puis soumission à l'App Store (TestFlight) et à Google Play (brouillon). Détails et configuration : [docs/RELEASES.md](docs/RELEASES.md).
 
 ## Contribution
 
