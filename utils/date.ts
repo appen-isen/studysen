@@ -1,3 +1,6 @@
+// Jours affichés dans le planning (lundi → samedi).
+export const WEEK_DAY_LABELS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"];
+
 // On récupère la date de début de semaine (lundi)
 export function getCloserMonday(date: Date): Date {
     const d = new Date(date);
@@ -13,10 +16,13 @@ export function getCloserMonday(date: Date): Date {
     return startDate;
 }
 
-// On récupère la date de fin de la semaine (semaine de travail = 5 jours)
-export function getEndDate(startDate: Date) {
+// On récupère la date du dernier jour affiché de la semaine (vendredi ou samedi)
+export function getEndDate(
+    startDate: Date,
+    dayCount: number = WEEK_DAY_LABELS.length
+) {
     const endDate = new Date(startDate);
-    endDate.setDate(startDate.getDate() + 4); // Ajouter 4 jours
+    endDate.setDate(startDate.getDate() + dayCount - 1);
     return endDate;
 }
 // Format de la date

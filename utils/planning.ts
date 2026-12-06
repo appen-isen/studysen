@@ -1,5 +1,5 @@
 import { PlanningEvent } from "@/webAurion/utils/types";
-import { getCloserMonday } from "./date";
+import { getCloserMonday, getWorkdayFromOffset, WEEK_DAY_LABELS } from "./date";
 
 export type DayEvents = {
     [date: string]: PlanningEvent[];
@@ -27,6 +27,18 @@ export function getPlanningEventLabel(
         return `TP ${baseLabel}`;
     }
     return baseLabel;
+}
+
+// Jours à afficher pour la semaine du lundi donné : le samedi seulement s'il a un cours
+export function getVisibleWeekDays(
+    events: PlanningEvent[],
+    monday: Date
+): string[] {
+    const saturday = getWorkdayFromOffset(monday, WEEK_DAY_LABELS.length - 1);
+    const hasSaturdayCourse = (groupEventsByDay(events)[saturday] ?? []).some(
+        (event) => event.id !== "blank" && event.className !== "CONGES"
+    );
+    return hasSaturdayCourse ? WEEK_DAY_LABELS : WEEK_DAY_LABELS.slice(0, -1);
 }
 
 // Fonction pour grouper les événements par jour
@@ -145,9 +157,8 @@ export function findEvent(planning: PlanningEvent[], event: PlanningEvent) {
     // Les ids étant régénérés par semaine, on matche d'abord id + start,
     // puis id seul (le découpe multi-jours modifie start/end des tranches)
     return (
-        planning.find(
-            (e) => e.id === event.id && e.start === event.start
-        ) ?? planning.find((e) => e.id === event.id)
+        planning.find((e) => e.id === event.id && e.start === event.start) ??
+        planning.find((e) => e.id === event.id)
     );
 }
 

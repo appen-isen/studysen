@@ -1,4 +1,5 @@
-import { mergePlanning } from "@/utils/planning";
+import { getVisibleWeekDays, mergePlanning } from "@/utils/planning";
+import { getCloserMonday } from "@/utils/date";
 import { PlanningEvent } from "@/webAurion/utils/types";
 
 const makeEvent = (
@@ -65,5 +66,27 @@ describe("mergePlanning", () => {
             makeEvent("1", "2025-12-01T08:00:00+01:00", "2025-12-01T10:00:00+01:00")
         ];
         expect(mergePlanning(weekA, [])).toEqual(weekA);
+    });
+});
+
+describe("getVisibleWeekDays", () => {
+    const monday = getCloserMonday(new Date("2025-12-03T12:00:00+01:00"));
+    const weekday = makeEvent("1", "2025-12-01T08:00:00+01:00", "2025-12-01T10:00:00+01:00");
+
+    it("masque le samedi sans cours", () => {
+        expect(getVisibleWeekDays([weekday], monday)).toEqual(["Lun", "Mar", "Mer", "Jeu", "Ven"]);
+    });
+
+    it("affiche le samedi quand il a un cours", () => {
+        const saturday = makeEvent("2", "2025-12-06T09:00:00+01:00", "2025-12-06T12:00:00+01:00");
+        expect(getVisibleWeekDays([weekday, saturday], monday)).toHaveLength(6);
+    });
+
+    it("ignore les congés qui couvrent le samedi", () => {
+        const holidays = {
+            ...makeEvent("3", "2025-12-01T08:00:00+01:00", "2025-12-06T18:00:00+01:00"),
+            className: "CONGES"
+        };
+        expect(getVisibleWeekDays([holidays], monday)).toHaveLength(5);
     });
 });
