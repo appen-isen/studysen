@@ -10,6 +10,7 @@ import {
     ValueRow
 } from "@/components/settings/SettingRows";
 import { ThemePopup, themeLabel } from "@/components/ThemePicker";
+import { AccentPopup, accentLabel } from "@/components/AccentPicker";
 import {
     Select,
     SelectContent,
@@ -100,9 +101,10 @@ function DefaultAvatarSetting({ enabled }: { enabled: boolean }) {
 // Réglages de l'application : notifications, affichage, aide
 export default function Preferences() {
     const router = useRouter();
-    const { preference } = useTheme();
+    const { preference, accentColor } = useTheme();
     const { settings, setSettings } = useSettingsStore();
     const [themeOpen, setThemeOpen] = useState(false);
+    const [accentOpen, setAccentOpen] = useState(false);
     const festiveSeason = isFestiveSeason();
 
     return (
@@ -120,6 +122,21 @@ export default function Preferences() {
                         label="Thème"
                         value={themeLabel(preference)}
                         onPress={() => setThemeOpen(true)}
+                    />
+                    <Separator />
+                    <ValueRow
+                        label="Couleur d'accentuation"
+                        value={accentLabel(accentColor)}
+                        onPress={() => setAccentOpen(true)}
+                    />
+                    <Separator />
+                    <SwitchRow
+                        label="Afficher l'onglet Profil"
+                        description="Dans la barre en bas de l'écran."
+                        checked={settings.profileInDock}
+                        onChange={(checked) =>
+                            setSettings("profileInDock", checked)
+                        }
                     />
                     {/* Réglage visible seulement pendant les fêtes (1er déc. → 6 janv.) */}
                     {festiveSeason && (
@@ -168,6 +185,10 @@ export default function Preferences() {
             <ThemePopup
                 visible={themeOpen}
                 onClose={() => setThemeOpen(false)}
+            />
+            <AccentPopup
+                visible={accentOpen}
+                onClose={() => setAccentOpen(false)}
             />
         </Page>
     );
