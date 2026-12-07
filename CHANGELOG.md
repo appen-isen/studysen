@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.8.0](https://github.com/appen-isen/studysen/compare/1.7.0...1.8.0) (2026-12-07)
+
+
+### Features
+
+* add accent color and profile tab preferences [#178](https://github.com/appen-isen/studysen/issues/178) ([115785c](https://github.com/appen-isen/studysen/commit/115785cbfb36c6c4a744501475aafcbee8e99650))
+* add accent color picker component [#178](https://github.com/appen-isen/studysen/issues/178) ([c5658f9](https://github.com/appen-isen/studysen/commit/c5658f98f0904175219458d4e4b7a086cccb22cf))
+* apply accent colors across app themes # 178 ([338343b](https://github.com/appen-isen/studysen/commit/338343b70c51cb49e803e21da0ce9ed847fa0ad9))
+* hide Profile from the drawer when it’s in the dock [#178](https://github.com/appen-isen/studysen/issues/178) ([92f7985](https://github.com/appen-isen/studysen/commit/92f7985b82618475edff417d3e4f30fe5b5c0fcc))
+* publish compatible OTA updates on main merges ([8762fef](https://github.com/appen-isen/studysen/commit/8762fef12c8254a9f7a25829398ff9561e99beb8))
+* support color swatches and persist navigation preferences [#178](https://github.com/appen-isen/studysen/issues/178) ([584be0b](https://github.com/appen-isen/studysen/commit/584be0b193f9c6cc7379e9b60b2d0e563a6226e5))
+
 ## [1.7.0](https://github.com/appen-isen/studysen/compare/1.6.0...1.7.0) (2026-12-07)
 
 
