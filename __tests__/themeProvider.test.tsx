@@ -1,5 +1,5 @@
 import { Dark, Light } from "@/constants/Colors";
-import { palettes } from "@/constants/tokens";
+import { accentPalette, palettes } from "@/constants/tokens";
 import useColors, { useColorScheme_ } from "@/hooks/useColors";
 import {
     resolveTheme,
@@ -121,7 +121,7 @@ describe("ThemeProvider", () => {
         await startApp();
         await act(() => theme.setTheme("dark"));
         expect(theme.resolvedTheme).toBe("dark");
-        expect(theme.colors.background).toBe("#000000");
+        expect(theme.colors.background).toBe("#16181C");
         expect(screen.getByText("dark/dark")).toBeTruthy();
         expect((await storedSettings()).theme).toBe("dark");
     });
@@ -288,7 +288,7 @@ describe("ThemeProvider", () => {
         });
         await act(() => theme.setTheme("dark"));
         expect(screen.getByTestId("screen")).toHaveStyle({
-            backgroundColor: "#000000"
+            backgroundColor: "#16181C"
         });
     });
 
@@ -305,9 +305,10 @@ describe("ThemeProvider", () => {
                 <Probe />
             </ThemeProvider>
         );
-        expect(colors).toBe(Light);
+        // Mêmes valeurs (copie : la couleur d'accentuation y est appliquée)
+        expect(colors).toEqual(Light);
         await act(() => theme.setTheme("dark"));
-        expect(colors).toBe(Dark);
+        expect(colors).toEqual(Dark);
         expect(colors?.black).toBe(palettes.dark.foreground);
     });
 
@@ -328,6 +329,37 @@ describe("ThemeProvider", () => {
     it("throws a clear error outside the provider", async () => {
         await expect(render(<Probe />)).rejects.toThrow(
             "useTheme must be used inside <ThemeProvider>"
+        );
+    });
+});
+
+describe("accent color", () => {
+    it("is neutral by default", async () => {
+        await startApp();
+        expect(theme.accentColor).toBe("neutral");
+        expect(theme.colors).toEqual(palettes.light);
+    });
+
+    it("applies the chosen accent to the theme and the legacy palette", async () => {
+        await startApp(saved({ theme: "dark", accentColor: "red" }));
+        expect(theme.colors.primary).toBe(accentPalette("dark", "red").primary);
+        expect(theme.colors.background).toBe(palettes.dark.background);
+    });
+
+    it("follows a change made in the settings", async () => {
+        await startApp(saved({ theme: "light" }));
+        await act(() =>
+            useSettingsStore.getState().setSettings("accentColor", "blue")
+        );
+        expect(theme.colors.primary).toBe(
+            accentPalette("light", "blue").primary
+        );
+    });
+
+    it("falls back to neutral for an unknown stored value", async () => {
+        await startApp(saved({ accentColor: "rainbow" }));
+        expect(useSettingsStore.getState().settings.accentColor).toBe(
+            "neutral"
         );
     });
 });

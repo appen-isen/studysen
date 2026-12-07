@@ -1,18 +1,25 @@
-# Builds de production et soumission aux stores
+# Release native : build de production et soumission aux stores
 #
 # Déclenché par EAS (dépôt GitHub lié au projet Expo) quand Release Please crée
-# un tag de release X.Y.Z sur appen-isen/studysen. Aucun GitHub Action en jeu.
+# un tag de version X.Y.Z sur appen-isen/studysen (PR de release fusionnée).
+# Les tags ota-* des mises à jour OTA (voir ota.yml) ne déclenchent rien ici.
 # Lancement manuel : eas workflow:run .eas/workflows/production.yml -F platform=all
 #
-# Profils utilisés dans eas.json : build "production" (autoIncrement) et
-# submit "production" (App Store Connect / Google Play, piste production en draft)
+# Une version X.Y.Z = un nouveau build store. Les changements JavaScript seuls
+# partent déjà en OTA à chaque merge sur main (ota.yml) : ne fusionne la PR de
+# Release Please que pour une release native (module natif, SDK, plugin, config
+# native) ou quand une nouvelle version doit paraître sur les stores.
+#
+# Profils utilisés dans eas.json : build "production" (autoIncrement, canal
+# "production") et submit "production" (App Store Connect / Google Play, en draft)
 
-name: Production build & submit
+name: Release native (build + stores)
 
 on:
     push:
         tags:
             - "*.*.*"
+            - "!ota-*"
     workflow_dispatch:
         inputs:
             platform:

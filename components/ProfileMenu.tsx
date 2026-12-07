@@ -458,6 +458,13 @@ function DrawerContent({
     const { colors } = useTheme();
     const insets = useSafeAreaInsets();
     const username = useSettingsStore((state) => state.settings.username);
+    // Onglet Profil dans le dock : pas de doublon dans le panneau
+    const profileInDock = useSettingsStore(
+        (state) => state.settings.profileInDock
+    );
+    const primaryEntries = profileInDock
+        ? PRIMARY.filter((entry) => entry.href !== "/settings")
+        : PRIMARY;
     const loginId = useLoginId();
     const { promo, campus } = useStudentInfo();
     // Nom WebAurion ; à défaut l'identifiant ENT (nom pas encore récupéré)
@@ -528,7 +535,7 @@ function DrawerContent({
 
             {/* Destinations principales */}
             <View accessibilityRole="menu" style={styles.primaryList}>
-                {PRIMARY.map((entry) => (
+                {primaryEntries.map((entry) => (
                     <MenuRow
                         key={entry.label}
                         entry={entry}

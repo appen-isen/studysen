@@ -57,6 +57,8 @@ export type Choice<T extends string> = {
     label: string;
     description?: string;
     icon?: AppIconName;
+    // Pastille de couleur à la place de l'icône (ex. couleur d'accentuation)
+    swatch?: string;
 };
 
 type ChoicePopupProps<T extends string> = {
@@ -115,6 +117,14 @@ export function ChoicePopup<T extends string>({
                                 >
                                     {choice.icon && (
                                         <AppIcon name={choice.icon} size={22} />
+                                    )}
+                                    {choice.swatch && (
+                                        <View
+                                            className="size-6 rounded-full border border-border"
+                                            style={{
+                                                backgroundColor: choice.swatch
+                                            }}
+                                        />
                                     )}
                                     <View className="flex-1">
                                         <Text

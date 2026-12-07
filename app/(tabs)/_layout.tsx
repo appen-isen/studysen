@@ -22,6 +22,7 @@ import { SideDrawerProvider } from "@/components/ProfileMenu";
 import { useSyncStore } from "@/stores/syncStore";
 import { usePostsStore } from "@/stores/clubsStore";
 import { startAutoSync, stopAutoSync } from "@/services/syncService";
+import useSettingsStore from "@/stores/settingsStore";
 
 //Code correspondant à la bottom nav de l'application
 
@@ -47,6 +48,10 @@ export default function TabLayout() {
 
     // Récupérer l'état des nouveaux posts
     const hasNewPost = usePostsStore((state) => state.hasNewPost);
+    // Réglage « Afficher l'onglet Profil »
+    const profileInDock = useSettingsStore(
+        (state) => state.settings.profileInDock
+    );
     const colors = useColors();
     const { colors: semantic } = useTheme();
     const insets = useSafeAreaInsets();
@@ -154,9 +159,22 @@ export default function TabLayout() {
             />
             <Tabs.Screen
                 name="settings"
-                // Hors du dock : le profil s'ouvre depuis le panneau latéral (avatar).
+                // Par défaut dans le dock, en dernier. Réglage désactivé : hors du dock,
+                // le profil s'ouvre depuis le panneau latéral (avatar).
                 // Pas de `href: null` : Expo Router renverrait alors vers l'accueil.
-                options={{ title: "Profil", tabBarItemStyle: HIDDEN_FROM_DOCK }}
+                options={{
+                    title: "Profil",
+                    tabBarItemStyle: profileInDock
+                        ? undefined
+                        : HIDDEN_FROM_DOCK,
+                    tabBarIcon: ({ color, focused }) => (
+                        <TabBarIcon
+                            name="profile"
+                            color={color}
+                            focused={focused}
+                        />
+                    )
+                }}
             />
             <Tabs.Screen
                 name="notes"

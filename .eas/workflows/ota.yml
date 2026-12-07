@@ -1,0 +1,118 @@
+# Mise à jour OTA à chaque merge sur main, sans build ni passage par les stores
+#
+# Déclenché par EAS (dépôt GitHub lié au projet Expo) à chaque push sur main.
+# Lancement manuel : eas workflow:run .eas/workflows/ota.yml
+#
+# L'empreinte du code natif (runtimeVersion "fingerprint") décide :
+#   - les builds de production actuels ont la même empreinte sur Android ET iOS
+#     (changement JavaScript seulement) → mise à jour OTA sur la branche
+#     "production" (notification + bouton « Mettre à jour » dans l'app), puis tag
+#     ota-<version>.<n> : la version de l'app (expo.version) ne change pas ;
+#   - l'empreinte a changé sur au moins une plateforme (module natif, montée de
+#     SDK, plugin, config native) → rien n'est publié : les builds installés ne
+#     pourraient pas exécuter ce code. Il faut une release native : fusionner la
+#     PR de Release Please (tag X.Y.Z → production.yml : build + stores).
+#
+# Variable d'environnement EAS requise (environnement "production", secrète) :
+#   GITHUB_TAG_TOKEN : jeton GitHub avec le droit Contents: Read and write sur
+#   appen-isen/studysen, pour pousser le tag OTA.
+
+name: Mise à jour OTA (production)
+
+on:
+    push:
+        branches:
+            - main
+    workflow_dispatch: {}
+
+defaults:
+    tools:
+        node: "24"
+
+jobs:
+    # Mêmes contrôles que la CI GitHub : rien n'est publié si une étape échoue
+    verify:
+        name: Vérifications
+        steps:
+            - uses: eas/checkout
+            - uses: eas/install_node_modules
+            - name: Lint
+              run: npm run lint
+            - name: TypeScript
+              run: |
+                  npx --no-install expo customize tsconfig.json
+                  npx --no-install tsc --noEmit
+            - name: Tests
+              run: npm run test:ci
+
+    # Empreinte du code natif de chaque plateforme
+    fingerprint:
+        name: Empreinte native
+        needs: [verify]
+        type: fingerprint
+        environment: production
+
+    # Un build de production compatible existe-t-il sur chaque plateforme ?
+    get_android_build:
+        name: Build Android compatible ?
+        needs: [fingerprint]
+        type: get-build
+        params:
+            platform: android
+            profile: production
+            fingerprint_hash: ${{ needs.fingerprint.outputs.android_fingerprint_hash }}
+
+    get_ios_build:
+        name: Build iOS compatible ?
+        needs: [fingerprint]
+        type: get-build
+        params:
+            platform: ios
+            profile: production
+            fingerprint_hash: ${{ needs.fingerprint.outputs.ios_fingerprint_hash }}
+
+    # JavaScript seulement : mise à jour OTA des deux plateformes
+    publish_update:
+        name: Mise à jour OTA
+        needs: [get_android_build, get_ios_build]
+        if: ${{ needs.get_android_build.outputs.build_id && needs.get_ios_build.outputs.build_id }}
+        type: update
+        environment: production
+        params:
+            branch: production
+            platform: all
+
+    # Tag ota-<version>.<n> sur le commit publié (n : 1, 2, 3... par version)
+    tag_update:
+        name: Tag de la mise à jour OTA
+        needs: [publish_update]
+        environment: production
+        steps:
+            - uses: eas/checkout
+            - name: Créer et pousser le tag
+              run: |
+                  set -e
+                  if [ -z "$GITHUB_TAG_TOKEN" ]; then
+                    echo "GITHUB_TAG_TOKEN manquant : mise à jour publiée, mais pas de tag."
+                    exit 1
+                  fi
+                  REMOTE="https://x-access-token:${GITHUB_TAG_TOKEN}@github.com/appen-isen/studysen.git"
+                  VERSION=$(node -p "require('./app.json').expo.version")
+                  git fetch --quiet --tags "$REMOTE"
+                  N=$(git tag --list "ota-${VERSION}.*" | wc -l | tr -d ' ')
+                  TAG="ota-${VERSION}.$((N + 1))"
+                  git -c user.name="studysen-ota" -c user.email="ota@users.noreply.github.com" \
+                    tag -a "$TAG" -m "Mise à jour OTA $TAG"
+                  git push --quiet "$REMOTE" "refs/tags/$TAG"
+                  echo "Tag $TAG créé"
+
+    # Code natif modifié : rien n'est publié, une release native est nécessaire
+    native_change:
+        name: Release native nécessaire
+        needs: [get_android_build, get_ios_build]
+        if: ${{ !needs.get_android_build.outputs.build_id || !needs.get_ios_build.outputs.build_id }}
+        steps:
+            - name: Pas de mise à jour OTA
+              run: |
+                  echo "Le code natif a changé : aucun build installé ne peut exécuter ce code."
+                  echo "Fusionne la PR de Release Please pour créer la version X.Y.Z (build + stores)."

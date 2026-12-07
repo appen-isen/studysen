@@ -38,14 +38,14 @@ constants/tokens.ts          source of truth (no React Native imports)
 
 | Role | Light | Dark |
 |---|---|---|
-| `background` | `#FFFFFF` | `#000000` |
+| `background` | `#FFFFFF` | `#16181C` |
 | `foreground` | `#0F1419` | `#E7E9EA` |
-| `surface` / `card` / `muted` | `#F7F9F9` | `#16181C` |
+| `surface` / `card` / `muted` | `#F7F9F9` | `#202327` |
 | `primary` | `#0F1419` | `#EFF3F4` |
 | `primaryForeground` | `#FFFFFF` | `#0F1419` |
 | `mutedForeground` | `#536471` | `#8B98A5` |
 | `border` | `#EFF3F4` | `#2F3336` |
-| `input` | `#7C8A96` | `#536471` |
+| `input` | `#7C8A96` | `#7C8A96` |
 | `destructive` / `error` | `#DC2626` | `#F87171` |
 | `success` | `#15803D` | `#4ADE80` |
 | `warning` | `#B45309` | `#FBBF24` |

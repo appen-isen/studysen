@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { AvatarStyle } from "@/utils/avatar";
+import { isAccentColor, type AccentColor } from "@/constants/tokens";
 import {
     clearStateFromStorage,
     loadStateFromStorage,
@@ -46,6 +47,10 @@ type Settings = {
     theme: ThemePreference;
     // Version de la règle du thème par défaut (voir migrateTheme)
     themeVersion: number;
+    // Couleur des boutons et éléments actifs (« neutral » : noir et blanc)
+    accentColor: AccentColor;
+    // Onglet Profil dans la barre de navigation (sinon dans le panneau latéral)
+    profileInDock: boolean;
 };
 
 // Thème par défaut d'une nouvelle installation : clair.
@@ -79,7 +84,9 @@ function getDefaultSettings(): Settings {
         hideAbsences: false,
         deviceId: "",
         theme: "light",
-        themeVersion: THEME_VERSION
+        themeVersion: THEME_VERSION,
+        accentColor: "neutral",
+        profileInDock: true
     };
 }
 
@@ -126,6 +133,10 @@ export async function initializeSettingsStore() {
             // Un thème invalide ne doit jamais atteindre l'interface
             if (!isThemePreference(settings.theme)) {
                 settings.theme = getDefaultSettings().theme;
+            }
+            // Idem pour la couleur d'accentuation
+            if (!isAccentColor(settings.accentColor)) {
+                settings.accentColor = getDefaultSettings().accentColor;
             }
             useSettingsStore.setState({ settings: settings });
             if (needsThemeMigration) {

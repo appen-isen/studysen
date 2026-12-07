@@ -126,8 +126,9 @@ export function FloatingDock({
                     .map((route) => {
                         const { options } = descriptors[route.key];
                         const focused = route.key === focusedKey;
+                        // Onglet actif : couleur d'accentuation (texte du thème en « Neutre »)
                         const color = focused
-                            ? colors.foreground
+                            ? colors.primary
                             : colors.mutedForeground;
                         const label =
                             typeof options.tabBarLabel === "string"

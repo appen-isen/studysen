@@ -63,7 +63,11 @@ async function renderIcon(props: React.ComponentProps<typeof AppIcon>) {
             <AppIcon {...props} />
         </ThemeProvider>
     );
-    return view.toJSON() as { props: Record<string, unknown> } | null;
+    // ThemeProvider enveloppe l'app dans une vue (variables de la couleur d'accentuation)
+    const root = view.toJSON() as { children?: unknown[] } | null;
+    return (root?.children?.[0] ?? null) as {
+        props: Record<string, unknown>;
+    } | null;
 }
 
 describe("icon set", () => {
