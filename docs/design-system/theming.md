@@ -1,6 +1,6 @@
 # Theming
 
-Studysen supports three theme preferences: `system` (the default, follows the phone), `light` and `dark`. Light mode has a `#FFFFFF` background and dark mode a pure `#000000` background. Every colour comes from the design tokens described in [tokens.md](./tokens.md).
+Studysen supports three theme preferences: `system` (the default, follows the phone), `light` and `dark`. Light mode has a `#FFFFFF` background and dark mode a very dark grey `#16181C` background (softer than pure black). Every colour comes from the design tokens described in [tokens.md](./tokens.md).
 
 ## Architecture
 
@@ -136,11 +136,21 @@ Token parity lives in `tokens.test.ts` and `themeConsumers.test.ts`.
 
 Run: `npm test -- --watchAll=false`.
 
+## Accent color
+
+Users pick an accent color in **Réglages → Couleur d'accentuation**: `neutral` (default, the reference black and white palette), `red`, `orange`, `green`, `teal`, `blue`, `indigo`, `purple` or `pink`. It is stored as `settings.accentColor` and invalid stored values fall back to `neutral`.
+
+- `constants/tokens.ts` → `accents` gives each accent its own light and dark values for `primary`, `primaryForeground` and `ring` only. `accentPalette(scheme, accent)` returns the palette with the accent applied; `ThemeProvider` exposes it as `useTheme().colors` (and `accentColor`).
+- NativeWind classes (`bg-primary`, `text-primary`, `ring`) follow the accent through `vars()` on a root `View` rendered by `ThemeProvider`. That view is always rendered so changing the accent never remounts the app.
+- The navigation theme and the legacy `useColors()` also read the accented `primary`.
+- The active dock tab uses `primary`, so it takes the accent color; with `neutral` it matches the text color.
+- `tokens.test.ts` checks that every accent keeps readable text on a filled button and on the background, in both themes.
+
 ## Known platform limitations
 
 - **NativeWind and inactive apps (worked around).** `react-native-css-interop` 0.2.7 ignores appearance changes while the app is not `active`, for example when dark mode is toggled from Control Center. Text styled with classes then changed after the backgrounds driven by `useColors()`. In `system` mode, `ThemeProvider` therefore pushes the resolved theme into NativeWind's internal `systemColorScheme` (`react-native-css-interop/dist/runtime/native/appearance-observables`) in the same render. This uses an internal path, so re-check it when NativeWind is upgraded; `themeProvider.test.tsx` fails if the sync breaks.
 
-- **Splash screen.** The native splash background is fixed at `#ffffff` in `app.json`. Native code runs before JavaScript can read the stored preference, so a dark-mode user sees a white splash before the black app. Adding `"dark": { "backgroundColor": "#000000" }` to the `expo-splash-screen` plugin would follow the *OS* appearance instead, which is closer for `system` users but wrong for users with an explicit light preference.
+- **Splash screen.** The native splash background is fixed at `#ffffff` in `app.json`. Native code runs before JavaScript can read the stored preference, so a dark-mode user sees a white splash before the dark app. Adding `"dark": { "backgroundColor": "#000000" }` to the `expo-splash-screen` plugin would follow the *OS* appearance instead, which is closer for `system` users but wrong for users with an explicit light preference.
 - **App-wide `Appearance` override.** An explicit preference sets `Appearance` for the whole app through NativeWind. Native pickers, alerts and the keyboard follow the user's choice, and `Appearance.getColorScheme()` returns the override, not the OS value, until the preference returns to `system`.
 - **iOS widget** follows the OS appearance only, not the in-app preference.
 - **Android widgets** read `Appearance` in the widget task. When the app process is not running, they follow the OS appearance.
