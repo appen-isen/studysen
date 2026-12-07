@@ -58,7 +58,10 @@ Avant de fusionner la PR de release, vérifie que 1.4.0 n'est pas déjà prise :
 Release Please gère uniquement la version visible (`expo.version`). EAS reste maître des numéros de build :
 
 - `eas.json` → `cli.appVersionSource: "remote"` et `build.production.autoIncrement: true` : `versionCode` (Android) et `buildNumber` (iOS) sont stockés et incrémentés par EAS. On ne les met jamais dans `app.json`.
-- `app.json` → `runtimeVersion.policy: "appVersion"` : la version runtime suit `expo.version`. Passer de 1.3.0 à 1.4.0 change le runtime, donc **aucune mise à jour OTA** publiée pour 1.3.0 n'atteint 1.4.0, et inversement.
+- `app.json` → `runtimeVersion.policy: "fingerprint"` : la version runtime est une empreinte du code natif (dépendances natives, plugins, configuration native d'`app.json`), calculée par EAS au build et à la publication. Elle ne dépend **pas** de `expo.version` : une release qui ne touche qu'au JavaScript garde le même runtime, et une mise à jour OTA atteint donc aussi les installations des versions précédentes.
+  - Pour voir l'empreinte actuelle : `npx expo-updates fingerprint:generate --platform ios` (ou `android`).
+  - Si l'empreinte change (nouveau module natif, montée de SDK, plugin ou configuration native modifiés), une mise à jour OTA n'atteint plus les builds existants : il faut un nouveau build natif et une soumission aux stores.
+  - Le passage de `appVersion` à `fingerprint` change lui-même le runtime : les builds publiés avant ce changement (1.5.0 et antérieurs) ne recevront plus aucune mise à jour OTA. Il faut un nouveau build store pour en profiter.
 
 Le passage à Expo SDK 58 modifie le code natif : la 1.4.0 **exige de nouveaux builds natifs iOS et Android**. Ne publie pas de mise à jour OTA pour cette version. Le workflow ne lance ni build, ni `eas update`, ni soumission aux stores. Après la création du tag :
 
