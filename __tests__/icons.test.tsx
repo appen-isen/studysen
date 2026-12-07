@@ -1,4 +1,9 @@
-import { APP_ICON_LABELS, APP_ICONS, AppIcon, type AppIconName } from "@/components/icons";
+import {
+    APP_ICON_LABELS,
+    APP_ICONS,
+    AppIcon,
+    type AppIconName
+} from "@/components/icons";
 import { palettes } from "@/constants/tokens";
 import { ThemeProvider } from "@/providers/ThemeProvider";
 import useSettingsStore from "@/stores/settingsStore";
@@ -40,7 +45,9 @@ const SHEET: [AppIconName, string][] = [
     // Ajoutée pour la page Mes indisponibilités
     ["unavailability", "Indisponibilités"],
     // Ajoutée pour le choix du campus (Clubs)
-    ["city", "Ville"]
+    ["city", "Ville"],
+    // Ajoutée pour la page Moi à l'international
+    ["international", "International"]
 ];
 
 const initialState = useSettingsStore.getState();
@@ -59,7 +66,9 @@ async function renderIcon(props: React.ComponentProps<typeof AppIcon>) {
 
 describe("icon set", () => {
     it("defines the icons of the sheet (plus À propos), with their French labels", () => {
-        expect(Object.keys(APP_ICONS).sort()).toEqual(SHEET.map(([n]) => n).sort());
+        expect(Object.keys(APP_ICONS).sort()).toEqual(
+            SHEET.map(([n]) => n).sort()
+        );
         for (const [name, label] of SHEET) {
             expect(APP_ICON_LABELS[name]).toBe(label);
             expect(APP_ICONS[name]).toBeDefined();
@@ -75,24 +84,43 @@ describe("AppIcon", () => {
     it("renders an outline in the theme foreground by default", async () => {
         const svg = await renderIcon({ name: "home" });
         expect(svg?.props).toMatchObject({ stroke: palettes.light.foreground });
-        expect(JSON.stringify(svg)).not.toContain(`"fill":"${palettes.light.foreground}"`);
+        expect(JSON.stringify(svg)).not.toContain(
+            `"fill":"${palettes.light.foreground}"`
+        );
     });
 
     it("fills fillable icons in the active state", async () => {
-        const svg = await renderIcon({ name: "home", filled: true, color: "#123456" });
+        const svg = await renderIcon({
+            name: "home",
+            filled: true,
+            color: "#123456"
+        });
         expect(JSON.stringify(svg)).toContain('"fill":"#123456"');
     });
 
     it("keeps line icons outlined even when filled is requested", async () => {
-        const svg = await renderIcon({ name: "location", filled: true, color: "#123456" });
+        const svg = await renderIcon({
+            name: "location",
+            filled: true,
+            color: "#123456"
+        });
         expect(JSON.stringify(svg)).not.toContain('"fill":"#123456"');
     });
 
     it("is decorative without a label and accessible with one", async () => {
         const hidden = await renderIcon({ name: "logout" });
-        expect(hidden?.props).toMatchObject({ accessible: false, accessibilityElementsHidden: true });
-        const labelled = await renderIcon({ name: "logout", accessibilityLabel: "Se déconnecter" });
-        expect(labelled?.props).toMatchObject({ accessible: true, accessibilityLabel: "Se déconnecter" });
+        expect(hidden?.props).toMatchObject({
+            accessible: false,
+            accessibilityElementsHidden: true
+        });
+        const labelled = await renderIcon({
+            name: "logout",
+            accessibilityLabel: "Se déconnecter"
+        });
+        expect(labelled?.props).toMatchObject({
+            accessible: true,
+            accessibilityLabel: "Se déconnecter"
+        });
     });
 
     it("uses the requested size", async () => {

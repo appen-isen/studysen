@@ -34,6 +34,8 @@ import useSettingsStore from "@/stores/settingsStore";
 import { unregisterDeviceForNotifications } from "@/utils/notificationConfig";
 import { getResponsiveMaxWidth } from "@/utils/responsive";
 import { startAutoSync } from "@/services/syncService";
+import { enableBackgroundSync } from "@/services/backgroundSync";
+import { getUserErrorMessage } from "@/webAurion/api/errors";
 
 const PASSWORD_RESET_URL =
     "https://web.isen-ouest.fr/password/index.php?action=sendtoken";
@@ -78,6 +80,7 @@ export default function LoginScreen() {
             if (storedUsername && storedPassword) {
                 //On lance la synchronisation en arrière plan
                 startAutoSync();
+                void enableBackgroundSync();
                 //On redirige l'utilisateur vers la page principale
                 router.replace("/(tabs)");
             } else {
@@ -127,6 +130,8 @@ export default function LoginScreen() {
                     //On lance la synchronisation en arrière plan, avec la session
                     //qui vient d'être ouverte (pas de seconde connexion)
                     startAutoSync({ sessionReady: true });
+                    // Planning et notes relus aussi quand l'app est fermée
+                    void enableBackgroundSync();
                     router.replace("/(tabs)");
                 } else {
                     setErrorMessage(
@@ -138,8 +143,12 @@ export default function LoginScreen() {
             .catch((e) => {
                 //Erreur de connexion
                 setAuthenticating(false);
+                console.warn("Login failed:", e);
                 setErrorMessage(
-                    "Une erreur est survenue lors de la connexion: " + e.message
+                    getUserErrorMessage(
+                        e,
+                        "Une erreur est survenue lors de la connexion. Réessayez dans quelques instants."
+                    )
                 );
             });
     };

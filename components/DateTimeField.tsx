@@ -12,6 +12,8 @@ type DateTimeFieldProps = {
     value: Date;
     onChange: (date: Date) => void;
     minimumDate?: Date;
+    // « date » : jour seulement (période de stage...), sans l'heure
+    mode?: "datetime" | "date";
 };
 
 // Court pour tenir dans une demi-ligne : « ven. 3 déc. » (année si autre que l'actuelle)
@@ -34,8 +36,10 @@ export function DateTimeField({
     required = false,
     value,
     onChange,
-    minimumDate
+    minimumDate,
+    mode = "datetime"
 }: DateTimeFieldProps) {
+    const withTime = mode === "datetime";
     const { resolvedTheme } = useTheme();
     const title = (
         <Text
@@ -65,16 +69,18 @@ export function DateTimeField({
                     accessibilityLabel={`${label}, date`}
                     onValueChange={(_, date) => onChange(date)}
                 />
-                <DateTimePicker
-                    value={value}
-                    mode="time"
-                    display="compact"
-                    locale="fr-FR"
-                    minuteInterval={5}
-                    themeVariant={resolvedTheme}
-                    accessibilityLabel={`${label}, heure`}
-                    onValueChange={(_, date) => onChange(date)}
-                />
+                {withTime && (
+                    <DateTimePicker
+                        value={value}
+                        mode="time"
+                        display="compact"
+                        locale="fr-FR"
+                        minuteInterval={5}
+                        themeVariant={resolvedTheme}
+                        accessibilityLabel={`${label}, heure`}
+                        onValueChange={(_, date) => onChange(date)}
+                    />
+                )}
             </View>
         );
     }
@@ -103,14 +109,16 @@ export function DateTimeField({
                 >
                     <Text>{dateLabel(value)}</Text>
                 </Pressable>
-                <Pressable
-                    className={chip}
-                    onPress={() => open("time")}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${label}, heure : ${timeLabel(value)}`}
-                >
-                    <Text>{timeLabel(value)}</Text>
-                </Pressable>
+                {withTime && (
+                    <Pressable
+                        className={chip}
+                        onPress={() => open("time")}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${label}, heure : ${timeLabel(value)}`}
+                    >
+                        <Text>{timeLabel(value)}</Text>
+                    </Pressable>
+                )}
             </View>
         </View>
     );

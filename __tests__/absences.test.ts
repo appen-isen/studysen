@@ -6,20 +6,29 @@ import {
     formatDuration,
     formatTimeRange
 } from "@/utils/absences";
-import useAbsencesStore from "@/stores/absencesStore";
+import useAbsencesStore, {
+    initializeAbsencesStore
+} from "@/stores/absencesStore";
+import { loadStateFromStorage } from "@/stores/storage";
 import {
     absenceKind,
     buildMultipartBody,
     buildUnavailabilityParams,
+    EVALUATION_LABEL,
     formatAurionDateTime,
     getAddButton,
+    getConsultButton,
+    getPageState,
     getFormErrors,
     getPartialViewState,
     isUnavailabilityForm,
+    isUnavailabilityReadPage,
     parseAbsences,
     parseAurionDate,
     parseUnavailability,
+    parseUnavailabilities,
     parseUnavailabilityForm,
+    readPartialResponse,
     resolveReason
 } from "@/webAurion/utils/AbsenceUtils";
 import {
@@ -104,6 +113,15 @@ describe("unavailability page", () => {
         });
         expect(getAddButton(UNAVAILABILITY_READ_PAGE)).toBe("form:j_idt228");
         expect(isUnavailabilityForm(UNAVAILABILITY_READ_PAGE)).toBe(false);
+    });
+
+    it("distinguishes an unavailability list from the read-only form", () => {
+        const list = `<form id="form" action="/webAurion/faces/FormulaireIndisponibilite.xhtml">
+            <button name="form:add"><span class="fa-plus"></span>Ajouter</button>
+            <table><tbody><tr data-ri="0"><td>Indisponibilité</td></tr></tbody></table>
+        </form>`;
+        expect(isUnavailabilityReadPage(list)).toBe(false);
+        expect(isUnavailabilityReadPage(UNAVAILABILITY_READ_PAGE)).toBe(true);
     });
 
     it("finds every field of the declaration form", () => {
@@ -312,5 +330,269 @@ describe("add button and fallback reason", () => {
         expect(resolveReason(form, "")).toBe("12030120");
         expect(resolveReason(form, "12030120")).toBe("12030120");
         expect(resolveReason(form, "inconnu")).toBe("12030120");
+    });
+});
+
+describe("readPartialResponse", () => {
+    const wrap = (changes: string) =>
+        `<?xml version='1.0' encoding='UTF-8'?><partial-response id="j_id1"><changes>${changes}</changes></partial-response>`;
+
+    it("renvoie la page entière quand la racine est mise à jour", () => {
+        const response = readPartialResponse(
+            wrap(
+                `<update id="javax.faces.ViewRoot"><![CDATA[${UNAVAILABILITY_FORM_PAGE}]]></update>`
+            )
+        );
+        expect(response.error).toBeNull();
+        expect(isUnavailabilityForm(response.html)).toBe(true);
+    });
+
+    it("assemble les zones mises à jour, sans le ViewState", () => {
+        const response = readPartialResponse(
+            wrap(
+                `<update id="form:Center"><![CDATA[<div class="formulaire en-lecture">ok</div>]]></update><update id="j_id1:javax.faces.ViewState:0"><![CDATA[1:2]]></update>`
+            )
+        );
+        expect(response.html).toBe(
+            '<div class="formulaire en-lecture">ok</div>'
+        );
+        expect(isUnavailabilityForm(response.html)).toBe(false);
+    });
+
+    it("lit les redirections et les erreurs JSF", () => {
+        expect(
+            readPartialResponse(
+                `<partial-response><redirect url="/webAurion/faces/A.xhtml?a=1&amp;b=2"></redirect></partial-response>`
+            ).redirect
+        ).toBe("/webAurion/faces/A.xhtml?a=1&b=2");
+        expect(
+            readPartialResponse(
+                `<partial-response><error><error-name>javax.faces.application.ViewExpiredException</error-name><error-message><![CDATA[View expired]]></error-message></error></partial-response>`
+            ).error
+        ).toBe("javax.faces.application.ViewExpiredException: View expired");
+    });
+
+    it("laisse passer une page HTML classique", () => {
+        const response = readPartialResponse(UNAVAILABILITY_FORM_PAGE);
+        expect(response.html).toBe(UNAVAILABILITY_FORM_PAGE);
+        expect(response.redirect).toBeNull();
+    });
+});
+
+describe("getPageState (liste « Mes indisponibilités »)", () => {
+    // Liste affichée dès qu'il y a plusieurs déclarations : recherche, tableau, « Ajouter »
+    const LIST_PAGE = `<html><body><form id="form" name="form" method="post" action="/webAurion/faces/FormulaireIndisponibilite.xhtml">
+<input type="hidden" name="form" value="form">
+<input id="form:largeurDivCenter" type="hidden" name="form:largeurDivCenter" value="">
+<input id="form:search-texte" type="text" name="form:search-texte" value="">
+<button id="form:search" name="form:search" type="submit"><span class="fa fa-search"></span>Rechercher</button>
+<select name="form:j_idt120_input"><option value="a">A</option><option value="b">B</option></select>
+<select name="form:j_idt121_input"><option value="x">X</option><option value="y" selected="selected">Y</option></select>
+<input type="checkbox" name="form:coche" checked="checked"><input type="checkbox" name="form:pas-coche">
+<input type="text" name="form:desactive" value="z" disabled="disabled">
+<textarea name="form:note">texte</textarea>
+<input type="file" name="form:fichier">
+<button id="form:j_idt152" name="form:j_idt152" onclick='PrimeFaces.ab({s:"form:j_idt152"});return false;' type="submit"><span class="ui-button-icon-left ui-icon ui-c fa fa-plus"></span><span class="ui-button-text ui-c">Ajouter</span></button>
+<div id="form:j_idt181" class="ui-datatable"><table><tbody><tr data-ri="0"><td>1</td></tr><tr data-ri="1"><td>2</td></tr></tbody></table></div>
+<input id="form:j_idt181_selection" type="hidden" name="form:j_idt181_selection" value="">
+<input type="hidden" name="javax.faces.ViewState" id="j_id1:javax.faces.ViewState:0" value="1:2" autocomplete="off">
+</form></body></html>`;
+
+    it("trouve « Ajouter » et renvoie tout le formulaire, comme le navigateur", () => {
+        expect(getAddButton(LIST_PAGE)).toBe("form:j_idt152");
+        const { viewState, hidden } = getPageState(LIST_PAGE);
+        expect(viewState).toBe("1:2");
+        expect(hidden).toEqual([
+            ["form", "form"],
+            ["form:largeurDivCenter", ""],
+            ["form:search-texte", ""],
+            ["form:j_idt120_input", "a"],
+            ["form:j_idt121_input", "y"],
+            ["form:coche", "on"],
+            ["form:note", "texte"],
+            ["form:j_idt181_selection", ""]
+        ]);
+    });
+});
+
+describe("brouillons de justification", () => {
+    beforeEach(() => useAbsencesStore.getState().clearAbsences());
+
+    it("garde la saisie par absence jusqu'à son effacement", () => {
+        const draft = {
+            start: "2026-12-03T16:30:00.000Z",
+            end: "2026-12-03T18:30:00.000Z",
+            reason: "12030120",
+            comment: "Présent via Zoom",
+            updatedAt: 1
+        };
+        const store = useAbsencesStore.getState();
+        store.saveDraft("abs-1", draft);
+        store.saveDraft("new", { ...draft, comment: "Autre" });
+        expect(useAbsencesStore.getState().drafts["abs-1"]).toEqual(draft);
+
+        useAbsencesStore.getState().clearDraft("abs-1");
+        expect(useAbsencesStore.getState().drafts).toEqual({
+            new: { ...draft, comment: "Autre" }
+        });
+    });
+
+    it("efface les brouillons à la déconnexion", () => {
+        useAbsencesStore.getState().saveDraft("abs-1", {
+            start: "",
+            end: "",
+            reason: "",
+            comment: "x",
+            updatedAt: 1
+        });
+        useAbsencesStore.getState().clearAbsences();
+        expect(useAbsencesStore.getState().drafts).toEqual({});
+    });
+});
+
+describe("getConsultButton (liste « Mes indisponibilités »)", () => {
+    it("renvoie le « Consulter » de la première ligne", () => {
+        const page = `<form id="form"><button name="form:j_idt152"><span class="fa fa-plus"></span>Ajouter</button>
+<table><tbody>
+<tr data-ri="0"><td>18/09/2026</td><td><button name="form:j_idt181:0:j_idt209" type="submit"><span class="ui-icon fa fa-eye"></span><span>Consulter</span></button></td></tr>
+<tr data-ri="1"><td>03/12/2026</td><td><button name="form:j_idt181:1:j_idt209" type="submit"><span class="ui-icon fa fa-eye"></span><span>Consulter</span></button></td></tr>
+</tbody></table></form>`;
+        expect(getConsultButton(page)).toBe("form:j_idt181:0:j_idt209");
+    });
+
+    it("renvoie null sur une fiche ou un formulaire", () => {
+        expect(getConsultButton(UNAVAILABILITY_READ_PAGE)).toBeNull();
+        expect(getConsultButton(UNAVAILABILITY_FORM_PAGE)).toBeNull();
+    });
+});
+
+describe("formulaire d'indisponibilité en français", () => {
+    // Mêmes champs que la page réelle de WebAurion en français
+    const FR_FORM = UNAVAILABILITY_FORM_PAGE.replace(
+        "Start of unavailability ",
+        "Début d' indisponibilité "
+    )
+        .replace("End of unavailability ", "Fin d' indisponibilité ")
+        .replace("Reason of unavailability ", "Motif d'indisponibilité ")
+        .replace(
+            '<span class="ev_libelle"> </span>',
+            '<span class="ev_libelle">Une évaluation est planifiée pendant mon indisponibilité </span>'
+        )
+        .replace(">Comment </span>", ">Commentaire </span>")
+        .replace("In the process of validation ", "En cours de validation ")
+        .replace(
+            "Allowed extensions :  jpg,png,pdf",
+            "Extension(s) autorisée(s) :  jpg,png,pdf"
+        )
+        .replace(">Validate<", ">Valider ma saisie<");
+
+    it("lit tous les champs, les formats et la case d'évaluation", () => {
+        const form = parseUnavailabilityForm(FR_FORM);
+        expect(form).toMatchObject({
+            startField:
+                "form:tabPanelPrincipalFormulaireSupport:composant_0_0_input",
+            endField:
+                "form:tabPanelPrincipalFormulaireSupport:dateFin_indispo_input",
+            reasonOptions: [
+                { value: "12030120", label: "En cours de validation" }
+            ],
+            commentField:
+                "form:tabPanelPrincipalFormulaireSupport:composant_0_4",
+            validateButton: "form:j_idt218",
+            upload: { extensions: ["jpg", "png", "pdf"] },
+            evaluationField: {
+                name: "form:tabPanelPrincipalFormulaireSupport:composant_0_3_input",
+                label: "Une évaluation est planifiée pendant mon indisponibilité"
+            }
+        });
+    });
+
+    it("donne un libellé à la case d'évaluation en anglais (vide sur WebAurion)", () => {
+        expect(
+            parseUnavailabilityForm(UNAVAILABILITY_FORM_PAGE)?.evaluationField
+        ).toEqual({
+            name: "form:tabPanelPrincipalFormulaireSupport:composant_0_3_input",
+            label: EVALUATION_LABEL
+        });
+    });
+
+    it("n'envoie la case que si elle est cochée", () => {
+        const form = parseUnavailabilityForm(FR_FORM)!;
+        const values = {
+            start: new Date(2026, 11, 3, 17, 30),
+            end: new Date(2026, 11, 3, 19, 30),
+            reason: "12030120",
+            comment: "Présent via Zoom"
+        };
+        const name = form.evaluationField!.name;
+        expect(buildUnavailabilityParams(form, values).has(name)).toBe(false);
+        expect(
+            buildUnavailabilityParams(form, {
+                ...values,
+                evaluation: true
+            }).get(name)
+        ).toBe("on");
+    });
+});
+
+describe("liste « Mes indisponibilités »", () => {
+    // Même gabarit que les autres listes WebAurion (titres de colonne en mode « reflow »)
+    const cell = (title: string, content: string) =>
+        `<td role="gridcell"><span class="ui-column-title">${title}</span>${content}</td>`;
+    const LIST = `<html><body><form id="form" action="/webAurion/faces/FormulaireIndisponibilite.xhtml"><div class="choixListe"><table role="grid"><thead><tr>
+<th><span class="ui-column-title">Début d'indisponibilité</span></th><th><span class="ui-column-title">Fin d'indisponibilité</span></th><th><span class="ui-column-title">Motif d'indisponibilité</span></th><th><span class="ui-column-title">Commentaire</span></th><th colspan="2"><span class="ui-column-title">Documents</span></th><th><span class="ui-column-title"></span></th>
+</tr></thead><tbody>
+<tr data-ri="0">${cell("Début d'indisponibilité", "03/12/2026 17:30")}${cell("Fin d'indisponibilité", "03/12/2026 19:30")}${cell("Motif d'indisponibilité", "En cours de validation")}${cell("Commentaire", "Présent via Zoom")}<td></td>${cell("Documents", "certificat.pdf")}<td><button name="form:j_idt181:0:j_idt209"><span class="fa fa-eye"></span>Consulter</button></td></tr>
+<tr data-ri="1">${cell("Début d'indisponibilité", "18/09/2026 08:00")}${cell("Fin d'indisponibilité", "18/09/2026 19:00")}${cell("Motif d'indisponibilité", "Autre")}${cell("Commentaire", "-")}<td></td>${cell("Documents", "Aucun document envoyé")}<td></td></tr>
+</tbody></table></div></form></body></html>`;
+
+    it("lit chaque déclaration dans l'ordre de WebAurion", () => {
+        expect(parseUnavailabilities(LIST)).toEqual([
+            {
+                start: "03/12/2026 17:30",
+                end: "03/12/2026 19:30",
+                reason: "En cours de validation",
+                comment: "Présent via Zoom",
+                proof: "certificat.pdf",
+                status: ""
+            },
+            {
+                start: "18/09/2026 08:00",
+                end: "18/09/2026 19:00",
+                reason: "Autre",
+                comment: "",
+                proof: null,
+                status: ""
+            }
+        ]);
+    });
+
+    it("lit la fiche d'une déclaration unique", () => {
+        expect(parseUnavailabilities(UNAVAILABILITY_READ_PAGE)).toHaveLength(1);
+    });
+
+    it("ignore une page sans tableau de déclarations", () => {
+        expect(parseUnavailabilities(UNAVAILABILITY_FORM_PAGE)).toEqual([]);
+    });
+});
+
+describe("reprise des données enregistrées", () => {
+    it("convertit l'ancienne déclaration unique en liste", async () => {
+        const old = {
+            start: "18/09/2026 08:00",
+            end: "18/09/2026 19:00",
+            reason: "Autre",
+            comment: "",
+            proof: null
+        };
+        (loadStateFromStorage as jest.Mock).mockResolvedValueOnce({
+            report: null,
+            unavailability: old,
+            knownIds: null,
+            lastFetched: null,
+            submittedIds: []
+        });
+        await initializeAbsencesStore();
+        expect(useAbsencesStore.getState().unavailabilities).toEqual([old]);
     });
 });

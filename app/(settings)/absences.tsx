@@ -1,12 +1,22 @@
 import { useCallback, useEffect, useState } from "react";
-import { Pressable, RefreshControl, View } from "react-native";
+import {
+    ActivityIndicator,
+    Pressable,
+    RefreshControl,
+    View
+} from "react-native";
 import { useRouter } from "expo-router";
 import {
     ArrowRight,
     CalendarPlus,
+    CircleCheck,
+    CircleX,
+    Clock,
     Eye,
     EyeOff,
-    Paperclip
+    Paperclip,
+    X,
+    type LucideIcon
 } from "lucide-react-native";
 import { Page, PageHeader } from "@/components/Page";
 import { Button } from "@/components/ui/button";
@@ -16,6 +26,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Text } from "@/components/ui/text";
 import { useTheme } from "@/providers/ThemeProvider";
 import { updateAbsences } from "@/services/syncService";
+import {
+    retryJustification,
+    useJustificationStore,
+    type PendingJustification
+} from "@/services/justification";
+import { getUnavailabilityFormInfo, prefetch } from "@/services/webaurionCache";
 import useAbsencesStore from "@/stores/absencesStore";
 import useSessionStore from "@/stores/sessionStore";
 import useSettingsStore from "@/stores/settingsStore";
@@ -40,8 +56,11 @@ export default function Absences() {
     const { colors } = useTheme();
     const session = useSessionStore((state) => state.session);
     const report = useAbsencesStore((state) => state.report);
-    const unavailability = useAbsencesStore((state) => state.unavailability);
+    const unavailabilities = useAbsencesStore(
+        (state) => state.unavailabilities
+    );
     const submittedIds = useAbsencesStore((state) => state.submittedIds);
+    const justification = useJustificationStore((state) => state.pending);
     const hidden = useSettingsStore((state) => state.settings.hideAbsences);
     const setSettings = useSettingsStore((state) => state.setSettings);
     const [tab, setTab] = useState<Tab>("absences");
@@ -66,6 +85,12 @@ export default function Absences() {
     useEffect(() => {
         if (session && needsReload) void reload();
     }, [session, needsReload, reload]);
+
+    // Préchargement du formulaire de justification (après la relecture, dans
+    // la file WebAurion) : « Justifier » s'ouvrira avec ses motifs déjà prêts
+    useEffect(() => {
+        if (session) prefetch(getUnavailabilityFormInfo);
+    }, [session]);
 
     const refresh = () => {
         if (!session) return;
@@ -133,6 +158,25 @@ export default function Absences() {
                     </Text>
                 )}
 
+                {/* Justification envoyée en arrière-plan : avancement */}
+                {justification && (
+                    <JustificationBanner
+                        pending={justification}
+                        onEdit={() =>
+                            router.push(
+                                justification.absenceId
+                                    ? {
+                                          pathname: "/justify",
+                                          params: {
+                                              absence: justification.absenceId
+                                          }
+                                      }
+                                    : "/justify"
+                            )
+                        }
+                    />
+                )}
+
                 <Tabs
                     value={tab}
                     onValueChange={(value) => setTab(value as Tab)}
@@ -176,6 +220,12 @@ export default function Absences() {
                                             submitted={submittedIds.includes(
                                                 absence.id
                                             )}
+                                            sending={
+                                                justification?.status ===
+                                                    "sending" &&
+                                                justification.absenceId ===
+                                                    absence.id
+                                            }
                                             onJustify={() => justify(absence)}
                                         />
                                     ))}
@@ -199,10 +249,15 @@ export default function Absences() {
                         </Button>
                         {loading ? (
                             <ListSkeleton />
-                        ) : unavailability ? (
-                            <UnavailabilityCard
-                                unavailability={unavailability}
-                            />
+                        ) : unavailabilities && unavailabilities.length > 0 ? (
+                            <View className="gap-3">
+                                {unavailabilities.map((item, index) => (
+                                    <UnavailabilityCard
+                                        key={`${item.start}-${item.end}-${index}`}
+                                        unavailability={item}
+                                    />
+                                ))}
+                            </View>
                         ) : (
                             <Text tone="muted">
                                 Aucune indisponibilité déclarée.
@@ -240,10 +295,13 @@ const KIND_TONE: Record<
 function AbsenceRow({
     absence,
     submitted,
+    sending,
     onJustify
 }: {
     absence: Absence;
     submitted: boolean;
+    // Justification de cette absence en cours d'envoi
+    sending: boolean;
     onJustify: () => void;
 }) {
     const what = absence.course || absence.discipline || absence.reason;
@@ -276,7 +334,12 @@ function AbsenceRow({
                         Justification envoyée
                     </Text>
                 )}
-                {actionable && !pending && (
+                {actionable && !pending && sending && (
+                    <Text variant="bodySmall" tone="muted">
+                        Envoi…
+                    </Text>
+                )}
+                {actionable && !pending && !sending && (
                     <Pressable
                         onPress={onJustify}
                         hitSlop={12}
@@ -296,6 +359,45 @@ function AbsenceRow({
     );
 }
 
+type RequestStatus = {
+    label: string;
+    icon: LucideIcon;
+    tone: "success" | "destructive" | "muted";
+    iconClass: string;
+};
+
+// Statut en un mot, d'après la colonne de statut ou le motif fixé par l'ISEN
+// (« En cours de validation » tant que la scolarité n'a pas traité la demande).
+// null : motif sans statut reconnaissable, affiché tel quel.
+function requestStatus(item: Unavailability): RequestStatus | null {
+    const text = `${item.status ?? ""} ${item.reason}`.toLowerCase();
+    if (/refus|rejet|non justifi/.test(text)) {
+        return {
+            label: "Refusée",
+            icon: CircleX,
+            tone: "destructive",
+            iconClass: "text-destructive"
+        };
+    }
+    if (/en cours|attente|process|pending|validation/.test(text)) {
+        return {
+            label: "En attente",
+            icon: Clock,
+            tone: "muted",
+            iconClass: "text-muted-foreground"
+        };
+    }
+    if (/valid|accept|justifi/.test(text)) {
+        return {
+            label: "Acceptée",
+            icon: CircleCheck,
+            tone: "success",
+            iconClass: "text-success"
+        };
+    }
+    return null;
+}
+
 function UnavailabilityCard({
     unavailability
 }: {
@@ -305,17 +407,37 @@ function UnavailabilityCard({
         unavailability.end && unavailability.end !== unavailability.start
             ? `${unavailability.start} → ${unavailability.end}`
             : unavailability.start;
+    const status = requestStatus(unavailability);
+    // Motif affiché s'il dit autre chose que le statut
+    const reason =
+        status &&
+        /en cours de validation|in the process/i.test(unavailability.reason)
+            ? ""
+            : unavailability.reason;
     return (
         <View className="gap-1 rounded-xl border border-border bg-card p-4 dark:bg-transparent">
-            <Text variant="caption" tone="muted">
-                Dernière déclaration
-            </Text>
-            <Text variant="bodyMedium">{period}</Text>
-            {!!unavailability.reason && (
-                <Text variant="bodySmall">{unavailability.reason}</Text>
-            )}
+            <View className="flex-row items-start justify-between gap-3">
+                <Text variant="bodyMedium" className="flex-1">
+                    {period}
+                </Text>
+                {status && (
+                    <View
+                        className="flex-row items-center gap-1"
+                        accessibilityLabel={`Statut : ${status.label}`}
+                    >
+                        <Icon
+                            as={status.icon}
+                            className={`size-4 ${status.iconClass}`}
+                        />
+                        <Text variant="label" tone={status.tone}>
+                            {status.label}
+                        </Text>
+                    </View>
+                )}
+            </View>
+            {!!reason && <Text variant="bodySmall">{reason}</Text>}
             {!!unavailability.comment && (
-                <Text variant="bodySmall" tone="muted">
+                <Text variant="bodySmall" tone="muted" numberOfLines={3}>
                     {unavailability.comment}
                 </Text>
             )}
@@ -326,6 +448,75 @@ function UnavailabilityCard({
                         ? "Justificatif envoyé"
                         : "Sans justificatif"}
                 </Text>
+            </View>
+        </View>
+    );
+}
+
+// Avancement d'une justification envoyée en arrière-plan
+function JustificationBanner({
+    pending,
+    onEdit
+}: {
+    pending: PendingJustification;
+    onEdit: () => void;
+}) {
+    const { colors } = useTheme();
+    if (pending.status === "sending") {
+        return (
+            <View
+                className="flex-row items-center gap-3 rounded-xl border border-border bg-card p-4 dark:bg-transparent"
+                accessibilityLiveRegion="polite"
+            >
+                <ActivityIndicator color={colors.primary} />
+                <Text variant="bodyMedium" className="flex-1">
+                    Envoi de la justification…
+                </Text>
+            </View>
+        );
+    }
+    if (pending.status === "sent") {
+        return (
+            <View
+                className="flex-row items-center gap-3 rounded-xl border border-border bg-card p-4 dark:bg-transparent"
+                accessibilityLiveRegion="polite"
+            >
+                <Icon as={CircleCheck} className="size-5 text-success" />
+                <Text variant="bodyMedium" className="flex-1">
+                    Justification envoyée
+                </Text>
+            </View>
+        );
+    }
+    return (
+        <View
+            className="gap-3 rounded-xl border border-destructive bg-card p-4 dark:bg-transparent"
+            accessibilityLiveRegion="assertive"
+        >
+            <View className="flex-row items-start gap-3">
+                <Icon as={CircleX} className="size-5 text-destructive" />
+                <View className="flex-1 gap-1">
+                    <Text variant="bodyMedium">Échec de l&apos;envoi</Text>
+                    <Text variant="bodySmall" tone="muted">
+                        {pending.error}
+                    </Text>
+                </View>
+                <Button
+                    variant="ghost"
+                    size="icon"
+                    onPress={() => useJustificationStore.getState().dismiss()}
+                    accessibilityLabel="Fermer"
+                >
+                    <Icon as={X} className="size-5 text-foreground" />
+                </Button>
+            </View>
+            <View className="flex-row gap-2">
+                <Button className="flex-1" onPress={retryJustification}>
+                    <Text>Réessayer</Text>
+                </Button>
+                <Button variant="outline" className="flex-1" onPress={onEdit}>
+                    <Text>Modifier</Text>
+                </Button>
             </View>
         </View>
     );

@@ -5,10 +5,15 @@ import { ColorPalette } from "@/constants/Colors";
 import useColors from "@/hooks/useColors";
 import { radius, textStyle } from "@/constants/tokens";
 import { useNotesStore } from "@/stores/webaurionStore";
-import { getSemester } from "@/utils/date";
+import { useStudentInfo } from "@/hooks/useStudentInfo";
 import {
     calculateAverage,
-    filterNotesBySemester,
+    filterNotesBySemesterNumber,
+    getCurrentSemester,
+    getNoteSemesters,
+    getStudentYear,
+    isApprentice,
+    semesterYear,
     getDSNumber,
     getSubjectNameFromGroup,
     groupNotesBySubject
@@ -34,9 +39,8 @@ export default function NotesScreen() {
     const colors = useColors();
     const styles = useMemo(() => createStyles(colors), [colors]);
     const infoStyles = useMemo(() => createInfoStyles(colors), [colors]);
-    const [selectedSemester, setSelectedSemester] = useState<0 | 1>(
-        getSemester()
-    );
+    // Semestre choisi (S1 à S10) ; null : semestre en cours par défaut
+    const [chosenSemester, setChosenSemester] = useState<number | null>(null);
     // Affichage de la modal d'information sur la moyenne
     const [infoVisible, setInfoVisible] = useState(false);
     // Récupération des notes
@@ -49,10 +53,28 @@ export default function NotesScreen() {
         syncData();
     };
 
-    // Tableau des notes du semestre sélectionné
+    // Cursus en 5 ans : S1 et S2 en 1re année... S9 et S10 en 5e année
+    const semesters = useMemo(() => getNoteSemesters(notes), [notes]);
+    // Alternance (FISA) : semestre de la note la plus récente, pas du calendrier
+    const { promo } = useStudentInfo();
+    const currentSemester = useMemo(
+        () =>
+            getCurrentSemester(notes, {
+                apprentice: isApprentice(promo, notes),
+                year: getStudentYear(promo)
+            }),
+        [notes, promo]
+    );
+    const selectedSemester = chosenSemester ?? currentSemester ?? 1;
+    const selectedYear = semesterYear(selectedSemester);
+    const years = [...new Set(semesters.map(semesterYear))];
+    if (!years.includes(selectedYear)) years.push(selectedYear);
+    years.sort((a, b) => a - b);
+    const yearSemesters = [selectedYear * 2 - 1, selectedYear * 2];
 
+    // Tableau des notes du semestre sélectionné
     const selectedNotes = groupNotesBySubject(
-        filterNotesBySemester(notes, selectedSemester)
+        filterNotesBySemesterNumber(notes, selectedSemester)
     )
         // Tri des matières par nombre de notes
         .sort((a, b) => b.notes.length - a.notes.length);
@@ -77,11 +99,26 @@ export default function NotesScreen() {
         >
             <PageHeader title="Mes Notes" returnTo="Accueil"></PageHeader>
             <View style={styles.contentView}>
-                {/* Sélecteur de semestre */}
+                {/* Année du cursus, quand les notes en couvrent plusieurs */}
+                {years.length > 1 && (
+                    <MultiToggle
+                        options={years.map((year) => `Année ${year}`)}
+                        selectedIndex={years.indexOf(selectedYear)}
+                        onSelect={(index) => {
+                            const year = years[index];
+                            // Même place dans l'année (impair / pair) si possible
+                            const odd = selectedSemester % 2 === 1;
+                            setChosenSemester(odd ? year * 2 - 1 : year * 2);
+                        }}
+                    />
+                )}
+                {/* Sélecteur de semestre : les deux semestres de l'année */}
                 <MultiToggle
-                    options={["Semestre 1", "Semestre 2"]}
-                    selectedIndex={selectedSemester}
-                    onSelect={(index) => setSelectedSemester(index as 0 | 1)}
+                    options={yearSemesters.map((s) => `Semestre ${s}`)}
+                    selectedIndex={yearSemesters.indexOf(selectedSemester)}
+                    onSelect={(index) =>
+                        setChosenSemester(yearSemesters[index])
+                    }
                 />
                 {/* Affichage de la moyenne générale si des notes sont disponibles */}
                 {selectedNotes.length > 0 && (
@@ -105,7 +142,7 @@ export default function NotesScreen() {
                                     size={20}
                                     color={colors.black}
                                 />
-                                <Text>En savoir plus</Text>
+                                <Text>Détails</Text>
                             </AnimatedPressable>
                         </View>
                     </View>

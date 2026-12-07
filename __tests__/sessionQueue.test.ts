@@ -88,11 +88,13 @@ describe("absences page shortcut", () => {
         );
 
         const session = new Session();
-        const { report, unavailability } =
+        const { report, unavailabilities } =
             await session.fetchAbsencesOverview();
 
         expect(report.absences).toHaveLength(3);
-        expect(unavailability?.start).toBe("18/09/2026 08:00");
+        expect(unavailabilities?.map((item) => item.start)).toEqual([
+            "18/09/2026 08:00"
+        ]);
         expect(calls).toEqual([
             "GET /faces/Planning.xhtml",
             "POST /faces/Planning.xhtml",

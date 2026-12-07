@@ -14,8 +14,41 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Tri des fichiers modifiés : une PR qui ne touche que la documentation ou
+  # des images ne lance ni lint, ni TypeScript, ni Jest. Les jobs sautés
+  # comptent comme réussis pour les vérifications obligatoires.
+  changes:
+    name: Fichiers modifiés
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Code modifié ?
+        id: filter
+        run: |
+          FILES=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
+          echo "Fichiers modifiés :"
+          echo "$FILES"
+          # Sans effet sur le lint, TypeScript et Jest : documentation,
+          # textes, licences et images
+          DOCS='(\.(md|mdx|txt|png|jpe?g|gif|webp|svg|ico)$)|(^docs/)|(^LICENSE$)'
+          CODE=$(echo "$FILES" | grep -vE "$DOCS" | grep -v '^$' || true)
+          if [ -n "$CODE" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            echo "→ Code modifié : contrôles lancés"
+          else
+            echo "code=false" >> "$GITHUB_OUTPUT"
+            echo "→ Documentation ou images uniquement : contrôles sautés"
+            echo "### Documentation uniquement : lint, TypeScript et Jest sautés" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   quality:
     name: Lint and TypeScript
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -30,6 +63,8 @@ jobs:
 
   tests:
     name: Jest (noyau + répertoires modifiés)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -48,6 +83,8 @@ jobs:
           echo "selected=$SELECTED" >> "$GITHUB_OUTPUT"
           if [ "$SELECTED" = "ALL" ]; then
             npm run test:ci
+          elif [ "$SELECTED" = "NONE" ]; then
+            echo "Aucun fichier testable modifié : Jest sauté"
           else
             npx --no-install jest --ci --runTestsByPath $SELECTED
           fi
@@ -71,6 +108,7 @@ jobs:
             const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
             const marker = "<!-- studysen-ci-tests -->";
 
+            if (selected === "NONE") return; // rien de testable modifié
             const status =
               outcome === "success" ? "✅ Tests réussis"
               : outcome === "failure" ? "❌ Échec des tests"

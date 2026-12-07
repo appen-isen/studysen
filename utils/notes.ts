@@ -1,5 +1,5 @@
 import { Note, NotesList } from "@/webAurion/utils/types";
-import { parseDate } from "./date";
+import { getSemester, parseDate } from "./date";
 
 // Fonction pour grouper les notes par matières
 export function groupNotesBySubject(notes: NotesList[]): NotesList[] {
@@ -85,7 +85,11 @@ export function getSubjectName(subject: string) {
     // On retire l'indication du DS
     subject = subject.replaceAll(/DS \d?/g, "");
     subject = subject.replaceAll(/DS\d?/g, "");
-    return subject.trim();
+    // Séparateurs restés seuls en fin de libellé (« Algorithmique  - »)
+    return subject
+        .replace(/\s+/g, " ")
+        .replace(/[\s\-–:]+$/, "")
+        .trim();
 }
 
 // Fonction pour récupérer le numéro du DS à partir du code de la note
@@ -112,19 +116,115 @@ export function getSemesterFromCode(code: string): number {
     return match ? parseInt(match[1]) : 1;
 }
 
-// Fonction pour filtrer les notes par semestre
-export function filterNotesBySemester(
-    notes: NotesList[],
-    semester: 0 | 1
-): NotesList[] {
-    return notes.filter((note) => {
-        const match = note.code.match(/_S(\d+)/);
-        if (match) {
-            // On vérifie si le semestre de la matière correspond au semestre sélectionné
-            return (parseInt(match[1]) - 1) % 2 === semester;
+// ─── Semestres du cursus (5 ans = 10 semestres, S1 à S10) ────────────────
+// Année 1 : S1 et S2, année 2 : S3 et S4... année 5 : S9 et S10.
+
+export const SEMESTER_COUNT = 10;
+
+// Semestre du cursus (1 à 10) d'après le code WebAurion de la note, null si absent.
+// « A3_S1 » (semestre 1 de l'année 3) donne S5 ; « S6 » seul reste S6.
+export function getNoteSemester(code: string): number | null {
+    const semester = code.match(/_S(\d+)(?:_|$)/)?.[1];
+    if (!semester) return null;
+    const number = parseInt(semester, 10);
+    const year = code.match(/_A(\d)(?:_|$)/)?.[1];
+    const absolute =
+        year && number <= 2 ? (parseInt(year, 10) - 1) * 2 + number : number;
+    return absolute >= 1 && absolute <= SEMESTER_COUNT ? absolute : null;
+}
+
+// Année du cursus (1 à 5) d'un semestre
+export function semesterYear(semester: number): number {
+    return Math.ceil(semester / 2);
+}
+
+// Semestres qui ont au moins une note, dans l'ordre
+export function getNoteSemesters(notes: NotesList[]): number[] {
+    const found = new Set<number>();
+    for (const list of notes) {
+        const semester = getNoteSemester(list.code);
+        if (semester) found.add(semester);
+    }
+    return [...found].sort((a, b) => a - b);
+}
+
+// Semestre affiché à l'ouverture : le plus récent qui correspond à la période
+// en cours (impair de septembre à janvier, pair ensuite), sinon le plus récent
+export function getDefaultSemester(
+    semesters: number[],
+    date: Date = new Date()
+): number | null {
+    if (semesters.length === 0) return null;
+    const period = getSemester(date); // 0 : impair, 1 : pair
+    const matching = semesters.filter((s) => (s - 1) % 2 === period);
+    return (matching.length ? matching : semesters).at(-1)!;
+}
+
+// Étudiant en alternance (FISA) : groupe « FISA3 », code d'inscription « CIPA3 »,
+// ou codes de notes de ces promotions (« 24_FISA3N_... »)
+export function isApprentice(
+    promo: string | null | undefined,
+    notes: NotesList[] = []
+): boolean {
+    if (promo && /^(FISA|CIPA)/i.test(promo)) return true;
+    return notes.some((list) => /^\d{2}_(FISA|CIPA)\d/i.test(list.code));
+}
+
+// Semestre de la note la plus récente (null sans note datée et classée)
+export function getLatestNoteSemester(notes: NotesList[]): number | null {
+    let latest: { time: number; semester: number } | null = null;
+    for (const list of notes) {
+        const semester = getNoteSemester(list.code);
+        if (!semester) continue;
+        for (const note of list.notes) {
+            const time = parseDate(note.date).getTime();
+            if (Number.isNaN(time)) continue;
+            if (!latest || time > latest.time) latest = { time, semester };
         }
-        return false;
-    });
+    }
+    return latest?.semester ?? null;
+}
+
+// Année actuelle de l'étudiant (1 à 5) d'après sa promo, quelle que soit la
+// filière : « CIR1 » → 1, « FISA3 » / « CIPA3 » → 3, « M1 » → 4, « M2 » → 5
+export function getStudentYear(
+    promo: string | null | undefined
+): number | null {
+    if (!promo) return null;
+    const master = promo.match(/^M([12])$/i)?.[1];
+    if (master) return 3 + parseInt(master, 10);
+    const year = promo.match(/(\d)$/)?.[1];
+    const number = year ? parseInt(year, 10) : NaN;
+    return number >= 1 && number <= 5 ? number : null;
+}
+
+// Semestre ouvert par défaut, toujours dans l'année actuelle de l'étudiant
+// quand elle est connue (même sans note encore : la page reste sur l'année en cours).
+// En alternance (FISA), les semestres ne suivent pas le calendrier
+// septembre-janvier / février-juillet : on part de la note la plus récente.
+// Sinon, semestre de la période en cours (impair à l'automne, pair ensuite).
+export function getCurrentSemester(
+    notes: NotesList[],
+    {
+        apprentice,
+        year,
+        date = new Date()
+    }: { apprentice: boolean; year?: number | null; date?: Date }
+): number | null {
+    const latest = apprentice ? getLatestNoteSemester(notes) : null;
+    if (year) {
+        if (latest && semesterYear(latest) === year) return latest;
+        return year * 2 - 1 + getSemester(date);
+    }
+    return latest ?? getDefaultSemester(getNoteSemesters(notes), date);
+}
+
+// Notes d'un semestre du cursus (S1 à S10)
+export function filterNotesBySemesterNumber(
+    notes: NotesList[],
+    semester: number
+): NotesList[] {
+    return notes.filter((list) => getNoteSemester(list.code) === semester);
 }
 
 //Fonction permettant de retourner les X dernières notes par date

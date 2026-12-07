@@ -10,10 +10,12 @@ import { useTheme } from "@/providers/ThemeProvider";
 import useProfileStore from "@/stores/profileStore";
 import useSettingsStore from "@/stores/settingsStore";
 import { useNotesStore } from "@/stores/webaurionStore";
-import { getSemester } from "@/utils/date";
 import {
     calculateAverage,
-    filterNotesBySemester,
+    filterNotesBySemesterNumber,
+    getCurrentSemester,
+    getStudentYear,
+    isApprentice,
     groupNotesBySubject
 } from "@/utils/notes";
 import { getResponsiveMaxWidth } from "@/utils/responsive";
@@ -49,7 +51,14 @@ export default function ProfileScreen() {
 
     // Moyenne générale et nombre de notes du semestre en cours
     const { average, gradeCount } = useMemo(() => {
-        const semesterNotes = filterNotesBySemester(notes, getSemester());
+        // Semestre en cours du cursus (S1 à S10), comme la page Mes notes
+        const semester = getCurrentSemester(notes, {
+            apprentice: isApprentice(promo, notes),
+            year: getStudentYear(promo)
+        });
+        const semesterNotes = semester
+            ? filterNotesBySemesterNumber(notes, semester)
+            : [];
         return {
             average: calculateAverage(groupNotesBySubject(semesterNotes)),
             gradeCount: semesterNotes.reduce(
@@ -57,7 +66,7 @@ export default function ProfileScreen() {
                 0
             )
         };
-    }, [notes]);
+    }, [notes, promo]);
 
     const displayName = username || loginId || "Étudiant";
     const goBack = () =>

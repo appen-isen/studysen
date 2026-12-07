@@ -9,6 +9,12 @@ import type { Absence } from "@/webAurion/utils/AbsenceUtils";
 import { canJustify, justificationReminders } from "@/utils/absences";
 import { GREETING_PREFIX, upcomingGreetings } from "@/utils/season";
 import { getFirstNameFromName } from "@/utils/account";
+import { getSubjectName } from "@/utils/notes";
+import type { Note } from "@/webAurion/utils/types";
+import {
+    planningChangesNotification,
+    type PlanningChange
+} from "@/utils/planningChanges";
 
 const Notifications: typeof NotificationsTypes | null =
     Platform.OS === "web" || isRunningInExpoGo()
@@ -352,6 +358,70 @@ export const notifyNewAbsence = async (absence: Absence) => {
         });
     } catch (error) {
         console.error("Impossible d'afficher la notification d'absence", error);
+    }
+};
+
+// Contenu de la notification des nouvelles notes : la matière, sans la note
+// (la notification peut s'afficher sur l'écran verrouillé)
+export function newNotesNotification(notes: Note[]): {
+    title: string;
+    body: string;
+} {
+    const subjects = [
+        ...new Set(
+            notes.map((note) => getSubjectName(note.subject) || note.code)
+        )
+    ];
+    if (notes.length === 1) {
+        return {
+            title: "Nouvelle note",
+            body: `${subjects[0]}. Touchez pour la voir.`
+        };
+    }
+    const shown = subjects.slice(0, 3).join(", ");
+    return {
+        title: `${notes.length} nouvelles notes`,
+        body: `${shown}${subjects.length > 3 ? "…" : ""}. Touchez pour les voir.`
+    };
+}
+
+// Nouvelles notes publiées sur WebAurion : une seule notification, qui ouvre Mes notes
+export const notifyNewNotes = async (notes: Note[]) => {
+    if (!Notifications || notes.length === 0) return;
+    if (!useSettingsStore.getState().settings.noteNotifications) return;
+    if ((await getNotificationPermission()) !== "granted") return;
+    try {
+        await Notifications.scheduleNotificationAsync({
+            content: {
+                ...newNotesNotification(notes),
+                data: { [NOTIFICATION_URL_KEY]: "/notes" }
+            },
+            trigger: null
+        });
+    } catch (error) {
+        console.error("Impossible d'afficher la notification de note", error);
+    }
+};
+
+// Cours déplacé, changement de salle, cours ajouté ou retiré sur WebAurion :
+// une notification, qui ouvre le planning
+export const notifyPlanningChanges = async (changes: PlanningChange[]) => {
+    if (!Notifications || changes.length === 0) return;
+    if (!useSettingsStore.getState().settings.planningNotifications) return;
+    if ((await getNotificationPermission()) !== "granted") return;
+    try {
+        await Notifications.scheduleNotificationAsync({
+            content: {
+                ...planningChangesNotification(changes),
+                data: { [NOTIFICATION_URL_KEY]: "/planning" }
+            },
+            trigger: null
+        });
+    } catch (error) {
+        console.error(
+            "Impossible d'afficher la notification de planning",
+            error
+        );
     }
 };
 

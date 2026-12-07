@@ -14,11 +14,14 @@ import {
     cancelCourseNotifications,
     getNotificationPermission,
     notifyNewAbsence,
+    notifyNewNotes,
+    notifyPlanningChanges,
     syncAbsenceReminders,
     syncSeasonalGreetings,
     scheduleCourseNotification
 } from "@/utils/notificationConfig";
-import { mergePlanning } from "@/utils/planning";
+import { mergePlanning, planningWeeksToSync } from "@/utils/planning";
+import { diffPlanning } from "@/utils/planningChanges";
 import {
     getStudentProfile,
     profileFromRegistrations
@@ -30,6 +33,14 @@ import { PlanningEvent } from "@/webAurion/utils/types";
 import { fetch } from "expo/fetch";
 
 const SYNC_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
+// Une semaine lue il y a moins longtemps n'est pas relue (navigation rapide
+// entre semaines) ; au-delà, elle est relue pour voir les changements de
+// WebAurion (horaire déplacé, salle, cours ajouté ou retiré)
+const PLANNING_FRESH_MS = 4 * 60 * 1000;
+// Semaine suivante (fenêtre glissante du week-end) : relue moins souvent
+const NEXT_WEEK_FRESH_MS = 30 * 60 * 1000;
+// Dernière lecture de chaque semaine (décalage → horodatage), en mémoire
+const weekFetchedAt = new Map<number, number>();
 const RETRY_DELAY_MS = 5 * 1000; // 5 secondes pour réessayer après une erreur
 let syncIntervalId: ReturnType<typeof setInterval> | null = null;
 let retryTimeoutId: ReturnType<typeof setTimeout> | null = null;
@@ -92,6 +103,8 @@ export async function syncData(
 
         // Planning d'abord : c'est ce que l'accueil affiche
         const currentWeekPlanning = await updatePlanning(weekOffset);
+        // Fenêtre glissante : la semaine suivante le vendredi et le samedi
+        if (weekOffset === 0) await updateUpcomingWeeks();
 
         // Puis les notes
         await updateNotes();
@@ -170,13 +183,14 @@ export async function updateAbsences(force = false): Promise<boolean> {
     }
     try {
         // Relecture demandée par l'utilisateur : passe devant la synchro de fond
-        const { report, unavailability } = await session.fetchAbsencesOverview({
-            urgent: force
-        });
+        const { report, unavailabilities } =
+            await session.fetchAbsencesOverview({
+                urgent: force
+            });
         const store = useAbsencesStore.getState();
         const fresh = store.applyReport(report);
-        if (unavailability !== undefined)
-            store.setUnavailability(unavailability);
+        if (unavailabilities !== undefined)
+            store.setUnavailabilities(unavailabilities);
         // Une absence déjà justifiée n'appelle aucune action
         for (const absence of fresh) {
             if (absence.kind !== "justified") await notifyNewAbsence(absence);
@@ -283,8 +297,9 @@ async function updateNotes() {
         const fetchedNotes = await session.getNotesApi().fetchNotes();
         if (fetchedNotes) {
             // On met à jour les notes dans le store, et on envoie la télémétrie pour les notes inconnues
-            useNotesStore.getState().setNotes(fetchedNotes);
+            const fresh = useNotesStore.getState().applyNotes(fetchedNotes);
             sendUnknownNotesTelemetry(fetchedNotes);
+            await notifyNewNotes(fresh);
         }
     } catch (error) {
         console.error("Failed to update notes:", error);
@@ -293,7 +308,16 @@ async function updateNotes() {
 
 // Met à jour le planning depuis WebAurion
 export async function updatePlanning(
-    weekOffset: number
+    weekOffset: number,
+    {
+        maxAge = PLANNING_FRESH_MS,
+        quiet = false
+    }: {
+        maxAge?: number;
+        // Lecture d'appoint (semaine suivante) : un échec ne change pas le
+        // badge de synchronisation et ne relance rien
+        quiet?: boolean;
+    } = {}
 ): Promise<PlanningEvent[] | null> {
     const { session } = useSessionStore.getState();
     const {
@@ -323,7 +347,9 @@ export async function updatePlanning(
             new Date(event.start).getTime() >= startTimestamp &&
             new Date(event.end).getTime() <= endTimestamp
     );
-    if (isWeekInSyncedPlanning) {
+    const fetchedAt = weekFetchedAt.get(weekOffset);
+    const isFresh = fetchedAt !== undefined && Date.now() - fetchedAt < maxAge;
+    if (isWeekInSyncedPlanning && isFresh) {
         console.log("Semaine déjà synchronisée, pas de nouvelle requête");
         setSyncStatus("success");
         return [...planning];
@@ -332,8 +358,27 @@ export async function updatePlanning(
         const currentWeekPlanning = await session
             .getPlanningApi()
             .fetchPlanning(weekOffset);
+        weekFetchedAt.set(weekOffset, Date.now());
+        // Changements depuis la dernière version connue de la semaine
+        // (rien à la première lecture : aucune version de référence)
+        const previousWeek = planning.filter((event) => {
+            const start = new Date(event.start).getTime();
+            return start >= startTimestamp && start <= endTimestamp;
+        });
+        // Semaine vide alors qu'elle avait des cours : réponse douteuse,
+        // mergePlanning garde l'ancienne version, on ne notifie rien
+        const changes =
+            previousWeek.length > 0 && currentWeekPlanning.length > 0
+                ? diffPlanning(previousWeek, currentWeekPlanning)
+                : [];
         const updatedPlanning = mergePlanning(planning, currentWeekPlanning);
         setPlanning(updatedPlanning);
+        if (changes.length > 0) {
+            console.log(
+                `Planning modifié sur WebAurion : ${changes.length} changement(s)`
+            );
+            await notifyPlanningChanges(changes);
+        }
         setAlreadySyncedPlanning(
             // On met à jour le planning synchronisé (pour éviter de re-télécharger les mêmes semaines)
             mergePlanning(alreadySyncedPlanning, currentWeekPlanning)
@@ -348,6 +393,7 @@ export async function updatePlanning(
     } catch (error) {
         console.error("Failed to update planning:", error);
     }
+    if (quiet) return null;
     setSyncStatus("error");
     scheduleRetryIfNeeded(weekOffset);
     return null;
@@ -394,6 +440,38 @@ export function startAutoSync({ sessionReady = false } = {}) {
     syncIntervalId = setInterval(() => {
         syncData();
     }, SYNC_INTERVAL_MS);
+}
+
+// Semaines au-delà de la semaine en cours dans la fenêtre glissante des
+// 7 prochains jours (changements de planning du lundi qui vient)
+async function updateUpcomingWeeks() {
+    for (const offset of planningWeeksToSync().slice(1)) {
+        await updatePlanning(offset, {
+            maxAge: NEXT_WEEK_FRESH_MS,
+            quiet: true
+        });
+    }
+}
+
+// Synchronisation lancée par le système quand l'app est fermée (tâche de fond) :
+// semaine en cours (changements de planning) et notes, avec leurs
+// notifications. Courte : iOS n'accorde que quelques dizaines de secondes.
+// Renvoie false si WebAurion n'a pas pu être lu.
+export async function syncInBackground(): Promise<boolean> {
+    if (isSyncInProgress) return true;
+    isSyncInProgress = true;
+    try {
+        if (!useSessionStore.getState().session) {
+            if ((await autoLogin()) !== "success") return false;
+        }
+        const planning = await updatePlanning(0);
+        await updateUpcomingWeeks();
+        await updateNotes();
+        if (planning) await refreshCourseNotifications(planning);
+        return planning !== null;
+    } finally {
+        isSyncInProgress = false;
+    }
 }
 
 // Arrête la synchronisation périodique et les retries

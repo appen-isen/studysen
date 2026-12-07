@@ -151,6 +151,8 @@ export type Unavailability = {
     reason: string;
     comment: string;
     proof: string | null; // nom du justificatif envoyé, null si aucun
+    // Colonne de statut de la liste WebAurion, si elle existe ("" sinon)
+    status?: string;
 };
 
 type FieldRole = "start" | "end" | "reason" | "comment";
@@ -197,6 +199,87 @@ export function parseUnavailability(html: string): Unavailability | null {
     };
 }
 
+// Colonnes de la liste « Mes indisponibilités », reconnues à leur titre
+type ListColumn = "start" | "end" | "reason" | "comment" | "status" | "proof";
+
+function listColumn(title: string): ListColumn | null {
+    if (/d[ée]but|start|from/i.test(title)) return "start";
+    if (/\bfin\b|\bend\b|\bto\b/i.test(title)) return "end";
+    if (/motif|reason/i.test(title)) return "reason";
+    if (/comment/i.test(title)) return "comment";
+    if (/[ée]tat|statut|status|valid|accept|d[ée]cision/i.test(title))
+        return "status";
+    if (/document|justificatif|proof|pi[èe]ce/i.test(title)) return "proof";
+    return null;
+}
+
+// Toutes les déclarations : la fiche (une seule déclaration) ou la liste
+// « Mes indisponibilités » (dès qu'il y en a plusieurs), dans l'ordre de WebAurion
+export function parseUnavailabilities(html: string): Unavailability[] {
+    const single = parseUnavailability(html);
+    if (single) return [single];
+
+    const $ = load(html);
+    // Tableau des déclarations (hors bloc d'envoi de fichier)
+    const table = $("table")
+        .filter(
+            (_, el) =>
+                !$(el).closest('[id="form:docUpload"]').length &&
+                $(el).find("thead th").length > 0
+        )
+        .first();
+    if (!table.length) return [];
+
+    const columns = new Map<ListColumn, { at: number; span: number }>();
+    let position = 0;
+    table.find("thead th").each((_, th) => {
+        const title = clean(
+            $(th).find(".ui-column-title").text() || $(th).text()
+        );
+        const role = listColumn(title);
+        const span = Number($(th).attr("colspan") ?? 1) || 1;
+        if (role && !columns.has(role))
+            columns.set(role, { at: position, span });
+        position += span;
+    });
+    // Sans colonne de date, ce n'est pas la liste des déclarations
+    if (!columns.has("start")) return [];
+
+    return table
+        .find("tbody tr[data-ri]")
+        .toArray()
+        .map((row) => {
+            const cells = $(row).children("td");
+            // Texte d'une colonne, sans le titre répété (tableau en mode « reflow »)
+            const text = (role: ListColumn) => {
+                const column = columns.get(role);
+                if (!column) return "";
+                const value = clean(
+                    cells
+                        .slice(column.at, column.at + column.span)
+                        .clone()
+                        .find(".ui-column-title")
+                        .remove()
+                        .end()
+                        .text()
+                );
+                return value === "-" ? "" : value;
+            };
+            const proof = text("proof");
+            return {
+                start: text("start"),
+                end: text("end"),
+                reason: text("reason"),
+                comment: text("comment"),
+                proof: proof && !NO_DOCUMENT.test(proof) ? proof : null,
+                status: text("status")
+            };
+        })
+        .filter((item) => item.start);
+}
+
+const clean = (text: string) => text.replace(/\s+/g, " ").trim();
+
 // ─── Formulaire de déclaration ──────────────────────────────────────────────
 
 export type ReasonOption = { value: string; label: string };
@@ -213,17 +296,20 @@ export type UnavailabilityForm = {
     defaultReason: string;
     commentField: string;
     validateButton: string;
-    upload: {
-        componentId: string;
-        inputName: string;
-        extensions: string[];
-    } | null;
+    upload: FormUpload | null;
     // Champs marqués obligatoires par WebAurion (étoile rouge ou aria-required)
     required: Record<FieldRole | "proof", boolean>;
     // Textes d'aide rédigés par l'ISEN dans le formulaire ("" si absents)
     description: string;
     proofDescription: string;
+    // Case « Une évaluation est planifiée pendant mon indisponibilité »
+    // (sans libellé dans l'interface anglaise) ; null si absente
+    evaluationField: { name: string; label: string } | null;
 };
+
+// Libellé de la case d'évaluation quand WebAurion n'en donne pas (interface anglaise)
+export const EVALUATION_LABEL =
+    "Une évaluation est planifiée pendant mon indisponibilité";
 
 // Ce que l'écran de déclaration doit savoir du formulaire WebAurion
 export type UnavailabilityFormInfo = Pick<
@@ -233,7 +319,7 @@ export type UnavailabilityFormInfo = Pick<
     | "required"
     | "description"
     | "proofDescription"
->;
+> & { evaluationLabel: string | null };
 
 // Champs cachés et ViewState d'une page JSF
 function hiddenFields($: CheerioAPI): {
@@ -258,12 +344,88 @@ function hiddenFields($: CheerioAPI): {
 // Bouton « Add / Ajouter » de la page en lecture (icône +) ; null si absent
 export function getAddButton(html: string): string | null {
     const $ = load(html);
-    // Icône « + » ou libellé « Add / Ajouter », où que soit le bouton dans la page
     const button = $("form#form button[name], form button[name]")
         .filter(
             (_, el) =>
                 $(el).find(".fa-plus").length > 0 ||
                 /^(add|ajouter)\b/i.test($(el).text().trim())
+        )
+        .first();
+    return button.attr("name") ?? null;
+}
+
+// Bloc d'envoi de fichier PrimeFaces (« Documents à envoyer ») d'un formulaire WebAurion
+export type FormUpload = {
+    componentId: string;
+    inputName: string;
+    extensions: string[]; // vide : WebAurion n'annonce pas de formats
+};
+
+export function parseUpload($: CheerioAPI): FormUpload | null {
+    const inputName = $('[id="form:docUpload"] input[type="file"]')
+        .first()
+        .attr("name");
+    if (!inputName) return null;
+    // Bloc « Allowed extensions : jpg,png,pdf » (texte propre au bloc, sans ses voisins)
+    const extensionsText =
+        $('[id="form:docUpload"] div')
+            .toArray()
+            .map((el) => $(el).clone().children().remove().end().text())
+            .join(" ")
+            // « Allowed extensions : » ou « Extension(s) autorisée(s) : »
+            .match(/extensions?(?:\(s\))?[^:]*:\s*([\w ,]+)/i)?.[1] ?? "";
+    return {
+        componentId: inputName.replace(/_input$/, ""),
+        inputName,
+        extensions: extensionsText
+            .split(",")
+            .map((ext) => ext.trim().toLowerCase())
+            .filter(Boolean)
+    };
+}
+
+// Champs cachés et ViewState d'une page JSF (formulaire principal)
+export function getHiddenFields(html: string) {
+    return hiddenFields(load(html));
+}
+
+// Diagnostic pour les journaux : titre, adresse, état du formulaire et boutons
+export function describePage(html: string): string {
+    const $ = load(html);
+    const clean = (text: string) => text.replace(/\s+/g, " ").trim();
+    const buttons = $("button[name]")
+        .toArray()
+        .map((el) => {
+            const icon =
+                $(el)
+                    .find(".ui-icon")
+                    .attr("class")
+                    ?.match(/fa-[\w-]+/g)
+                    ?.join(" ") ?? "";
+            const parentRow = $(el).closest("tr[data-ri]").length
+                ? " [ligne]"
+                : "";
+            const onclick = ($(el).attr("onclick") ?? "").slice(0, 60);
+            return `${$(el).attr("name")} "${clean($(el).text())}" ${icon}${parentRow} ${onclick}`;
+        });
+    return [
+        `title="${clean($("title").first().text())}" h2="${clean($("h2").first().text())}"`,
+        `action="${$("form").first().attr("action") ?? "absente"}"`,
+        `formulaire="${$(".formulaire").first().attr("class") ?? "absent"}"`,
+        `lignes=${$("tr[data-ri]").length} liens=${$("tr[data-ri] a").length}`,
+        ...buttons
+    ].join("\n  ");
+}
+
+// Liste « Mes indisponibilités » (plusieurs déclarations) : bouton « Consulter »
+// de la première ligne, qui ouvre la fiche d'une déclaration ; null si absent
+export function getConsultButton(html: string): string | null {
+    const $ = load(html);
+    const button = $("tr[data-ri] button[name]")
+        .filter(
+            (_, el) =>
+                $(el).find(".fa-eye").length > 0 ||
+                /^(consulter|view|consult)\b/i.test($(el).text().trim())
         )
         .first();
     return button.attr("name") ?? null;
@@ -279,9 +441,69 @@ export function resolveReason(
         : form.defaultReason;
 }
 
-// Page en lecture : champs à renvoyer pour cliquer sur « Add »
-export function getPageState(html: string) {
-    return hiddenFields(load(html));
+// Page en lecture ou liste « Mes indisponibilités » : champs à renvoyer pour
+// cliquer sur « Add ». Tout le formulaire, comme le navigateur (jQuery
+// serialize) : la liste a une recherche et un tableau que WebAurion relit,
+// sans eux il échoue (IndexOutOfBoundsException).
+export function getPageState(html: string): {
+    viewState: string;
+    hidden: [string, string][];
+} {
+    const $ = load(html);
+    const { viewState } = hiddenFields($);
+    const fields: [string, string][] = [];
+    const root = $("form#form").length ? $("form#form") : $("form").first();
+    root.find("input[name], select[name], textarea[name]").each((_, el) => {
+        const field = $(el);
+        const name = field.attr("name")!;
+        if (name === "javax.faces.ViewState") return;
+        if (field.is("[disabled]")) return;
+        if (field.is("textarea")) {
+            fields.push([name, field.text()]);
+            return;
+        }
+        if (field.is("select")) {
+            const options = field.find("option");
+            const selected = options.filter("[selected]");
+            if (field.is("[multiple]")) {
+                selected.each((_, option) => {
+                    fields.push([name, optionValue($, option)]);
+                });
+            } else {
+                const option = selected.first().length
+                    ? selected.first()
+                    : options.first();
+                if (option.length)
+                    fields.push([name, optionValue($, option[0])]);
+            }
+            return;
+        }
+        const type = (field.attr("type") ?? "text").toLowerCase();
+        if (["submit", "button", "image", "reset", "file"].includes(type)) {
+            return;
+        }
+        if (
+            (type === "checkbox" || type === "radio") &&
+            !field.is("[checked]")
+        ) {
+            return;
+        }
+        fields.push([
+            name,
+            field.attr("value") ??
+                (type === "checkbox" || type === "radio" ? "on" : "")
+        ]);
+    });
+    return { viewState, hidden: fields };
+}
+
+function optionValue($: CheerioAPI, option: Parameters<CheerioAPI>[0]): string {
+    const el = $(option);
+    return el.attr("value") ?? el.text();
+}
+
+export function isUnavailabilityReadPage(html: string): boolean {
+    return load(html)(".formulaire.en-lecture").length > 0;
 }
 
 export function isUnavailabilityForm(html: string): boolean {
@@ -299,6 +521,7 @@ export function parseUnavailabilityForm(
     let reasonFocusField: string | null = null;
     let reasonOptions: ReasonOption[] = [];
     let selectedReason = "";
+    let evaluationField: UnavailabilityForm["evaluationField"] = null;
     const required: Record<FieldRole | "proof", boolean> = {
         start: false,
         end: false,
@@ -307,11 +530,22 @@ export function parseUnavailabilityForm(
         proof: false
     };
     form.find(".ligne").each((_, line) => {
-        const role = fieldRole(
-            $(line).find("span.ev_libelle").first().text().trim()
-        );
-        if (!role) return;
+        const label = $(line).find("span.ev_libelle").first().text().trim();
+        const role = fieldRole(label);
         const control = $(line).find(".colonne2");
+        if (!role) {
+            const checkbox = control
+                .find('input[type="checkbox"][name]')
+                .first()
+                .attr("name");
+            if (checkbox && !evaluationField) {
+                evaluationField = {
+                    name: checkbox,
+                    label: label || EVALUATION_LABEL
+                };
+            }
+            return;
+        }
         required[role] =
             /\*/.test($(line).find(".colonne1").text()) ||
             control.find('[aria-required="true"]').length > 0;
@@ -357,25 +591,7 @@ export function parseUnavailabilityForm(
         return null;
     }
 
-    const fileInput = $('[id="form:docUpload"] input[type="file"]').first();
-    const inputName = fileInput.attr("name");
-    // Bloc « Allowed extensions : jpg,png,pdf » (texte propre au bloc, sans ses voisins)
-    const extensionsText =
-        $('[id="form:docUpload"] div')
-            .toArray()
-            .map((el) => $(el).clone().children().remove().end().text())
-            .join(" ")
-            .match(/extensions?\s*:\s*([\w ,]+)/i)?.[1] ?? "";
-    const upload = inputName
-        ? {
-              componentId: inputName.replace(/_input$/, ""),
-              inputName,
-              extensions: extensionsText
-                  .split(",")
-                  .map((ext) => ext.trim().toLowerCase())
-                  .filter(Boolean)
-          }
-        : null;
+    const upload = parseUpload($);
 
     // Justificatif obligatoire : étoile dans la ligne du document à envoyer
     required.proof = /\*/.test(
@@ -399,7 +615,8 @@ export function parseUnavailabilityForm(
             (reasonOptions.length === 1 ? reasonOptions[0].value : ""),
         commentField: fields.comment,
         validateButton,
-        upload
+        upload,
+        evaluationField
     };
 }
 
@@ -414,6 +631,8 @@ export type UnavailabilityValues = {
     end: Date;
     reason: string; // valeur d'une ReasonOption
     comment: string;
+    // Case « Une évaluation est planifiée » cochée
+    evaluation?: boolean;
 };
 
 // Envoi complet du formulaire (POST classique, comme un clic sur « Validate » sans script)
@@ -428,6 +647,10 @@ export function buildUnavailabilityParams(
     if (form.reasonFocusField) params.append(form.reasonFocusField, "");
     params.append(form.reasonField, values.reason);
     params.append(form.commentField, values.comment);
+    // Case cochée : envoyée comme le navigateur (décochée : absente)
+    if (values.evaluation && form.evaluationField) {
+        params.append(form.evaluationField.name, "on");
+    }
     params.append(form.validateButton, form.validateButton);
     params.append("javax.faces.ViewState", form.viewState);
     return params;
@@ -450,6 +673,49 @@ export function getFormErrors(html: string): string[] {
         }
     }
     return [...messages];
+}
+
+// Réponse partielle JSF (clic AJAX PrimeFaces) : redirection, erreur serveur
+// ou HTML des zones mises à jour (page entière si la racine est renvoyée)
+export type PartialResponse = {
+    redirect: string | null;
+    error: string | null;
+    html: string;
+};
+
+export function readPartialResponse(xml: string): PartialResponse {
+    if (!xml.includes("<partial-response")) {
+        return { redirect: null, error: null, html: xml };
+    }
+    const redirect =
+        xml.match(/<redirect url="([^"]+)"/)?.[1]?.replace(/&amp;/g, "&") ??
+        null;
+    const errorBlock = xml.match(/<error>([\s\S]*?)<\/error>/)?.[1];
+    const error = errorBlock
+        ? [
+              errorBlock.match(/<error-name>([\s\S]*?)<\/error-name>/)?.[1],
+              errorBlock.match(
+                  /<error-message>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/error-message>/
+              )?.[1]
+          ]
+              .filter(Boolean)
+              .join(": ") || "JSF partial response error"
+        : null;
+    const root = xml.match(
+        /<update id="javax\.faces\.ViewRoot"><!\[CDATA\[([\s\S]*?)\]\]><\/update>/
+    )?.[1];
+    // Sinon : contenu des zones mises à jour (hors ViewState), mis bout à bout
+    const html =
+        root ??
+        [
+            ...xml.matchAll(
+                /<update id="([^"]*)"><!\[CDATA\[([\s\S]*?)\]\]><\/update>/g
+            )
+        ]
+            .filter(([, id]) => !id.includes("javax.faces.ViewState"))
+            .map(([, , content]) => content)
+            .join("\n");
+    return { redirect, error, html };
 }
 
 // Nouveau ViewState renvoyé par une réponse partielle JSF (sinon null)
