@@ -1,5 +1,38 @@
 # Changelog
 
+## [1.6.0](https://github.com/appen-isen/studysen/compare/1.5.1...1.6.0) (2026-12-07)
+
+
+### Features
+
+* add background sync and improve cached forms and absence justifications ([33b9402](https://github.com/appen-isen/studysen/commit/33b94022dbe74742ad6d15b2821d969284acef8b))
+* add background sync and notify about planning changes ([3f18bb9](https://github.com/appen-isen/studysen/commit/3f18bb965cc0819db345694373e08d1418388286))
+* add Expo background task dependencies and plugin configuration ([bd49a1b](https://github.com/appen-isen/studysen/commit/bd49a1b07313f883c3743282040cd226f859c4c9))
+* add international option picker and persistent form drafts [#170](https://github.com/appen-isen/studysen/issues/170) ([851f5c1](https://github.com/appen-isen/studysen/commit/851f5c1c8e53450c3e99dc7dddc9ba598124d792))
+* add international period management and improve absence statuses, [#170](https://github.com/appen-isen/studysen/issues/170) ([772c925](https://github.com/appen-isen/studysen/commit/772c92566d2082ac5ceb36ac447c49fe20cc324a))
+* add international period submission form ,  [#170](https://github.com/appen-isen/studysen/issues/170) ([44d0edf](https://github.com/appen-isen/studysen/commit/44d0edf980d7a62a98cc7255b798208daf6fd8db))
+* add international periods page and WebAurion parsing, [#170](https://github.com/appen-isen/studysen/issues/170) ([10bfab1](https://github.com/appen-isen/studysen/commit/10bfab12d31076d2a4efe93344c6bd158e93d742))
+* add international profile menu tab ([9861129](https://github.com/appen-isen/studysen/commit/9861129b6cff02f757a040c1ef21a1e22a0aee1a))
+* add WebAurion international period menu mappings and expand coverage, [#170](https://github.com/appen-isen/studysen/issues/170) ([6fa99ae](https://github.com/appen-isen/studysen/commit/6fa99ae817d3a72ad5fc774335d95d9e7fd373aa))
+* cache international periods and add planning notifications ([b23a495](https://github.com/appen-isen/studysen/commit/b23a495db8c4d34e2d0bef9e50207940b3efe396))
+* enable background sync at startup and add session timing logs ([c205d60](https://github.com/appen-isen/studysen/commit/c205d608bd622d7c7fca6c27e4c96fdeb94a77bd))
+* notify about planning changes enabled by default? changes only notify if setting; no evidence default. ([facb1d1](https://github.com/appen-isen/studysen/commit/facb1d1b86f1173d5567ad05da6695f93663e4a4))
+* notify on new grades and select the current curriculum semester ([3bde5a8](https://github.com/appen-isen/studysen/commit/3bde5a89104aaea6e91ae6a2a1770685c408aadf))
+* notify on new notes and improve notes table parsing ([86436b1](https://github.com/appen-isen/studysen/commit/86436b15a28c1232c747d29c8fd5fec86d3d78eb))
+* parse international periods and WebAurion unavailability lists, [#170](https://github.com/appen-isen/studysen/issues/170) ([48cfb38](https://github.com/appen-isen/studysen/commit/48cfb38df0635bb6e45f824d29cfb438c2ff1987))
+* save justification drafts and improve form submission [#168](https://github.com/appen-isen/studysen/issues/168) ([574ac70](https://github.com/appen-isen/studysen/commit/574ac70ce74990965d3bab91a5676495109ed432))
+* send justifications in the background and cache WebAurion forms ([facb1d1](https://github.com/appen-isen/studysen/commit/facb1d1b86f1173d5567ad05da6695f93663e4a4))
+* send justifications in the background and cache WebAurion forms and planning notifications ([facb1d1](https://github.com/appen-isen/studysen/commit/facb1d1b86f1173d5567ad05da6695f93663e4a4))
+* support curriculum-based semesters and detect the current semester for grades ([016f0aa](https://github.com/appen-isen/studysen/commit/016f0aa85d6c38c986d7ae7af77f3403111f9ffa))
+* support multiple international unavailabilities and reliable back navigation [#170](https://github.com/appen-isen/studysen/issues/170). ([f2b32cd](https://github.com/appen-isen/studysen/commit/f2b32cdbb62813817af2efd9036332d7eb4864d9))
+
+
+### Bug Fixes
+
+* improve report keyboard handling and demo evaluation label [#168](https://github.com/appen-isen/studysen/issues/168) ([a2c15b6](https://github.com/appen-isen/studysen/commit/a2c15b6cf40c003a18baa94f24594d627c969f2d))
+* improve WebAurion error handling and unavailability form navigation [#168](https://github.com/appen-isen/studysen/issues/168) ([73174d6](https://github.com/appen-isen/studysen/commit/73174d69bb8301ca7f616624440229ed36388362))
+* show user-friendly WebAurion login errors ([91036a4](https://github.com/appen-isen/studysen/commit/91036a4762c7fdc3aabccb5d096d602a94b9f1a1))
+
 ## [1.5.1](https://github.com/appen-isen/studysen/compare/1.5.0...1.5.1) (2026-12-06)
 
 
