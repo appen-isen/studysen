@@ -425,6 +425,26 @@ export const notifyPlanningChanges = async (changes: PlanningChange[]) => {
     }
 };
 
+// Nouvelle version de l'app téléchargée (mise à jour OTA) : à installer depuis le menu
+export const notifyAppUpdateReady = async () => {
+    if (!Notifications) return;
+    if ((await getNotificationPermission()) !== "granted") return;
+    try {
+        await Notifications.scheduleNotificationAsync({
+            content: {
+                title: "Mise à jour disponible",
+                body: "Une nouvelle version de Studysen est prête. Ouvrez l'app pour l'installer."
+            },
+            trigger: null
+        });
+    } catch (error) {
+        console.error(
+            "Impossible d'afficher la notification de mise à jour",
+            error
+        );
+    }
+};
+
 // Écoute des touchers de notification (null sur le web et dans Expo Go)
 export const notificationsModule = Notifications;
 

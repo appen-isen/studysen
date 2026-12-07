@@ -6,6 +6,7 @@ import {
     CalendarDays,
     CalendarX,
     CircleQuestionMark,
+    Download,
     Ellipsis,
     GraduationCap,
     Heart,
@@ -53,7 +54,8 @@ export const APP_ICONS = {
     city: Building2,
     calendar: CalendarDays,
     unavailability: CalendarX,
-    international: Plane
+    international: Plane,
+    update: Download
 } satisfies Record<string, LucideIcon>;
 
 export type AppIconName = keyof typeof APP_ICONS;
@@ -83,7 +85,8 @@ export const APP_ICON_LABELS: Record<AppIconName, string> = {
     city: "Ville",
     calendar: "Année scolaire",
     unavailability: "Indisponibilités",
-    international: "International"
+    international: "International",
+    update: "Mise à jour"
 };
 
 // Icônes dont la forme reste lisible une fois remplie (les autres restent au trait)
