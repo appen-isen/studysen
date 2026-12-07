@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.7.0](https://github.com/appen-isen/studysen/compare/1.6.0...1.7.0) (2026-12-07)
+
+
+### Features
+
+* add an update button and availability badge to the profile menu [#175](https://github.com/appen-isen/studysen/issues/175) ([7461328](https://github.com/appen-isen/studysen/commit/7461328146c253c68074eb9b036357474c109296))
+* add app update hooks and document fingerprint runtimes ([4bd2eff](https://github.com/appen-isen/studysen/commit/4bd2eff86b08e2972cf859d1cecb02593fd71396))
+* check for app updates in background and notify when ready ([7857583](https://github.com/appen-isen/studysen/commit/785758311cb6563926f2e7306d9ff3a2899774bf))
+* enable OTA update checks and add update icon to the sidebar [#175](https://github.com/appen-isen/studysen/issues/175) ([fa7a6c5](https://github.com/appen-isen/studysen/commit/fa7a6c5d0c751fbef832c200541c85ebaab8a324))
+
 ## [1.6.0](https://github.com/appen-isen/studysen/compare/1.5.1...1.6.0) (2026-12-07)
 
 
