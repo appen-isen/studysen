@@ -76,6 +76,8 @@ const TONE_CLASS = {
   default: 'text-foreground',
   muted: 'text-muted-foreground',
   primary: 'text-primary',
+  // Texte posé sur un fond `primary` (bouton plein)
+  onPrimary: 'text-primary-foreground',
   destructive: 'text-destructive',
   success: 'text-success',
   warning: 'text-warning',

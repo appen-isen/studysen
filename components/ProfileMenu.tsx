@@ -10,6 +10,7 @@ import { DefaultAvatar } from "@/components/DefaultAvatar";
 import { resolveAvatarKind } from "@/utils/avatar";
 import { useLoginId, useStudentInfo } from "@/hooks/useStudentInfo";
 import { logout } from "@/services/auth";
+import { useAppUpdate } from "@/hooks/useAppUpdate";
 import useProfileStore from "@/stores/profileStore";
 import useSettingsStore from "@/stores/settingsStore";
 import { requireOptionalNativeModule } from "expo-modules-core";
@@ -25,6 +26,7 @@ import {
     type ReactNode
 } from "react";
 import {
+    ActivityIndicator,
     Animated,
     BackHandler,
     Easing,
@@ -235,14 +237,32 @@ export function UserAvatar({
 // Bouton avatar (en-tête) qui ouvre le panneau latéral
 export function ProfileMenuButton({ hat = true }: { hat?: boolean } = {}) {
     const { open } = useSideDrawer();
+    const { colors } = useTheme();
+    // Pastille : une mise à jour attend dans le menu
+    const { isReady: updateReady } = useAppUpdate();
     return (
         <Pressable
             onPress={open}
             hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel="Ouvrir le menu du profil"
+            accessibilityLabel={
+                updateReady
+                    ? "Ouvrir le menu du profil, mise à jour disponible"
+                    : "Ouvrir le menu du profil"
+            }
         >
             <UserAvatar hat={hat} />
+            {updateReady && (
+                <View
+                    style={[
+                        styles.updateBadge,
+                        {
+                            backgroundColor: colors.brand,
+                            borderColor: colors.background
+                        }
+                    ]}
+                />
+            )}
         </Pressable>
     );
 }
@@ -520,6 +540,8 @@ function DrawerContent({
 
             {/* Réglages et informations, en bas */}
             <View style={styles.secondaryBlock}>
+                {/* Nouvelle version téléchargée : visible jusqu'à son installation */}
+                <UpdateButton />
                 <View
                     style={[
                         styles.separator,
@@ -537,6 +559,38 @@ function DrawerContent({
                 </View>
             </View>
         </View>
+    );
+}
+
+// Bouton « Mettre à jour » : redémarre l'app sur la version déjà téléchargée
+function UpdateButton() {
+    const { colors } = useTheme();
+    const { isReady, isApplying, apply } = useAppUpdate();
+    if (!isReady) return null;
+    return (
+        <AnimatedPressable
+            onPress={apply}
+            disabled={isApplying}
+            scale={0.97}
+            accessibilityRole="button"
+            accessibilityLabel="Mettre à jour l'application"
+            accessibilityHint="Redémarre Studysen sur la nouvelle version"
+            accessibilityState={{ busy: isApplying, disabled: isApplying }}
+            style={[styles.updateButton, { backgroundColor: colors.primary }]}
+        >
+            {isApplying ? (
+                <ActivityIndicator color={colors.primaryForeground} />
+            ) : (
+                <AppIcon
+                    name="update"
+                    size={20}
+                    color={colors.primaryForeground}
+                />
+            )}
+            <Text variant="bodyBold" tone="onPrimary">
+                {isApplying ? "Redémarrage…" : "Mettre à jour"}
+            </Text>
+        </AnimatedPressable>
     );
 }
 
@@ -664,5 +718,26 @@ const styles = StyleSheet.create({
     separator: {
         height: StyleSheet.hairlineWidth,
         marginBottom: 8
+    },
+    // Bouton plein, juste au-dessus des réglages
+    updateButton: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 10,
+        minHeight: 48,
+        borderRadius: radius.full,
+        paddingHorizontal: 20,
+        marginBottom: 16
+    },
+    // Pastille sur l'avatar de l'en-tête (même dessin que « nouveaux posts »)
+    updateBadge: {
+        position: "absolute",
+        top: -2,
+        right: -2,
+        width: 12,
+        height: 12,
+        borderRadius: radius.full,
+        borderWidth: 2
     }
 });
