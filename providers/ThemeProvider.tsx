@@ -1,4 +1,9 @@
-import { palettes, tokens, type SemanticColors } from "@/constants/tokens";
+import {
+    accentPalette,
+    tokens,
+    type AccentColor,
+    type SemanticColors
+} from "@/constants/tokens";
 import { NAV_THEME } from "@/lib/theme";
 import useSettingsStore, {
     isThemePreference,
@@ -7,7 +12,7 @@ import useSettingsStore, {
 import { ThemeProvider as NavigationThemeProvider } from "expo-router/react-navigation";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
-import { colorScheme as nativeWindColorScheme } from "nativewind";
+import { colorScheme as nativeWindColorScheme, vars } from "nativewind";
 import {
     createContext,
     useContext,
@@ -16,7 +21,7 @@ import {
     useMemo,
     type ReactNode
 } from "react";
-import { Platform, useColorScheme } from "react-native";
+import { Platform, StyleSheet, useColorScheme, View } from "react-native";
 
 // État "thème système" interne de NativeWind (react-native-css-interop 0.2.7).
 // NativeWind ignore les changements d'apparence tant que l'app n'est pas "active"
@@ -38,7 +43,8 @@ export type ThemeContextValue = {
     isDark: boolean;
     isReady: boolean; // Préférence restaurée depuis le stockage
     tokens: typeof tokens;
-    colors: SemanticColors; // Palette sémantique du thème affiché
+    colors: SemanticColors; // Palette sémantique du thème affiché (accent compris)
+    accentColor: AccentColor; // Couleur d'accentuation choisie
     setTheme: (preference: ThemePreference) => void;
 };
 
@@ -51,6 +57,11 @@ export function resolveTheme(
         return systemScheme === "dark" ? "dark" : "light";
     }
     return preference === "dark" ? "dark" : "light";
+}
+
+// "#RRGGBB" → "r g b" (format des variables CSS de global.css)
+export function hexToChannels(hex: string): string {
+    return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(" ");
 }
 
 function setTheme(preference: ThemePreference) {
@@ -67,8 +78,32 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const preference = useSettingsStore((state) => state.settings.theme);
     const isReady = useSettingsStore((state) => state.isLoaded);
     const systemScheme = useColorScheme();
+    const accentColor = useSettingsStore((state) => state.settings.accentColor);
     const resolvedTheme = resolveTheme(preference, systemScheme);
-    const colors = palettes[resolvedTheme];
+    const colors = useMemo(
+        () => accentPalette(resolvedTheme, accentColor),
+        [resolvedTheme, accentColor]
+    );
+
+    // Classes NativeWind (bg-primary, text-primary...) : mêmes couleurs d'accentuation
+    const accentVars = useMemo(
+        () =>
+            vars({
+                "--primary": hexToChannels(colors.primary),
+                "--primary-foreground": hexToChannels(colors.primaryForeground),
+                "--ring": hexToChannels(colors.ring)
+            }),
+        [colors]
+    );
+
+    // Navigation (React Navigation) : couleur principale suivant l'accent
+    const navigationTheme = useMemo(() => {
+        const base = NAV_THEME[resolvedTheme];
+        return {
+            ...base,
+            colors: { ...base.colors, primary: colors.primary }
+        };
+    }, [resolvedTheme, colors.primary]);
 
     // NativeWind (et React Native Reusables) : sur mobile, NativeWind applique
     // la préférence via Appearance ("system" laisse le système décider)
@@ -105,9 +140,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
             isReady,
             tokens,
             colors,
+            accentColor,
             setTheme
         }),
-        [preference, resolvedTheme, isReady, colors]
+        [preference, resolvedTheme, isReady, colors, accentColor]
     );
 
     // Rien n'est rendu avant la restauration de la préférence (le splash screen reste affiché)
@@ -115,10 +151,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
     return (
         <ThemeContext.Provider value={value}>
-            <NavigationThemeProvider value={NAV_THEME[resolvedTheme]}>
+            <NavigationThemeProvider value={navigationTheme}>
                 {/* Texte sombre en thème clair, texte clair en thème sombre */}
                 <StatusBar style={resolvedTheme === "dark" ? "light" : "dark"} />
-                {children}
+                {/* Toujours rendue (jamais conditionnelle) : changer d'accent ne remonte pas l'app */}
+                <View style={[styles.root, accentVars]}>{children}</View>
             </NavigationThemeProvider>
         </ThemeContext.Provider>
     );
@@ -131,3 +168,7 @@ export function useTheme(): ThemeContextValue {
     }
     return context;
 }
+
+const styles = StyleSheet.create({
+    root: { flex: 1 }
+});

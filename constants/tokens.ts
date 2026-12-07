@@ -21,6 +21,7 @@ export const primitives = {
     gray500: "#536471",
     gray600: "#3A3A3C",
     gray700: "#2F3336",
+    gray750: "#202327",
     gray800: "#16181C",
     gray900: "#0F1419",
     red400: "#F87171",
@@ -31,6 +32,16 @@ export const primitives = {
     amber700: "#B45309",
     blue500: "#1D9BF0",
     blue700: "#0369A1",
+    orange400: "#FB923C",
+    orange700: "#C2410C",
+    purple400: "#A78BFA",
+    purple600: "#7C3AED",
+    teal400: "#2DD4BF",
+    teal700: "#0F766E",
+    indigo400: "#818CF8",
+    indigo600: "#4F46E5",
+    pink400: "#F472B6",
+    pink600: "#DB2777",
     isenRed: "#E30613"
 } as const;
 
@@ -96,25 +107,25 @@ export const palettes: Record<ColorSchemeName, SemanticColors> = {
         brand: primitives.isenRed
     },
     dark: {
-        background: primitives.black,
+        background: primitives.gray800,
         foreground: primitives.gray150,
-        surface: primitives.gray800,
-        card: primitives.gray800,
+        surface: primitives.gray750,
+        card: primitives.gray750,
         cardForeground: primitives.gray150,
-        popover: primitives.gray800,
+        popover: primitives.gray750,
         popoverForeground: primitives.gray150,
         primary: primitives.gray100,
         primaryForeground: primitives.gray900,
-        secondary: primitives.gray800,
+        secondary: primitives.gray750,
         secondaryForeground: primitives.gray150,
-        muted: primitives.gray800,
+        muted: primitives.gray750,
         mutedForeground: primitives.gray400,
-        accent: primitives.gray800,
+        accent: primitives.gray750,
         accentForeground: primitives.gray150,
         destructive: primitives.red400,
-        destructiveForeground: primitives.black,
+        destructiveForeground: primitives.gray900,
         border: primitives.gray700,
-        input: primitives.gray500,
+        input: primitives.gray450,
         ring: primitives.gray100,
         error: primitives.red400,
         success: primitives.green400,
@@ -123,6 +134,73 @@ export const palettes: Record<ColorSchemeName, SemanticColors> = {
         brand: primitives.isenRed
     }
 };
+
+// 3 bis. Couleurs d'accentuation (réglage « Couleur d'accentuation »)
+// Remplacent primary, primaryForeground et ring ; « neutral » garde la palette telle quelle.
+// Chaque thème a ses propres valeurs : foncées sur fond clair, claires sur fond noir,
+// avec un texte lisible posé dessus (contraste vérifié par __tests__/tokens.test.ts).
+export const ACCENT_COLORS = [
+    "neutral",
+    "red",
+    "orange",
+    "green",
+    "teal",
+    "blue",
+    "indigo",
+    "purple",
+    "pink"
+] as const;
+export type AccentColor = (typeof ACCENT_COLORS)[number];
+
+export function isAccentColor(value: unknown): value is AccentColor {
+    return ACCENT_COLORS.includes(value as AccentColor);
+}
+
+type AccentTokens = Pick<
+    SemanticColors,
+    "primary" | "primaryForeground" | "ring"
+>;
+
+function accent(
+    light: string,
+    dark: string
+): Record<ColorSchemeName, AccentTokens> {
+    return {
+        light: {
+            primary: light,
+            primaryForeground: primitives.white,
+            ring: light
+        },
+        dark: {
+            primary: dark,
+            primaryForeground: primitives.gray900,
+            ring: dark
+        }
+    };
+}
+
+export const accents: Record<
+    Exclude<AccentColor, "neutral">,
+    Record<ColorSchemeName, AccentTokens>
+> = {
+    red: accent(primitives.red600, primitives.red400),
+    orange: accent(primitives.orange700, primitives.orange400),
+    green: accent(primitives.green700, primitives.green400),
+    teal: accent(primitives.teal700, primitives.teal400),
+    blue: accent(primitives.blue700, primitives.blue500),
+    indigo: accent(primitives.indigo600, primitives.indigo400),
+    purple: accent(primitives.purple600, primitives.purple400),
+    pink: accent(primitives.pink600, primitives.pink400)
+};
+
+// Palette du thème affiché, avec la couleur d'accentuation choisie
+export function accentPalette(
+    scheme: ColorSchemeName,
+    accentColor: AccentColor
+): SemanticColors {
+    if (accentColor === "neutral") return palettes[scheme];
+    return { ...palettes[scheme], ...accents[accentColor][scheme] };
+}
 
 // 4. Typographie
 // Mona Sans (SIL OFL 1.1), chargée depuis assets/fonts/MonaSans par hooks/useAppFonts.ts.
