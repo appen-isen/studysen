@@ -18,6 +18,7 @@ import { useEffect, useState } from "react";
 import { ThemeProvider } from "@/providers/ThemeProvider";
 import { LaunchScreen } from "@/components/LaunchScreen";
 import { useNotificationRouting } from "@/hooks/useNotificationRouting";
+import { useAppUpdateWatcher } from "@/hooks/useAppUpdate";
 import "react-native-reanimated";
 // Définit la tâche de fond (planning, notes) dès le chargement de l'app
 import "@/services/backgroundSync";
@@ -83,6 +84,8 @@ export default function RootLayout() {
 function RootLayoutNav() {
     // Toucher une notification (ex. nouvelle absence) ouvre la page liée
     useNotificationRouting();
+    // Mises à jour OTA : vérification, téléchargement et notification
+    useAppUpdateWatcher();
 
     return (
         <>

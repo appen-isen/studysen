@@ -47,7 +47,9 @@ const SHEET: [AppIconName, string][] = [
     // Ajoutée pour le choix du campus (Clubs)
     ["city", "Ville"],
     // Ajoutée pour la page Moi à l'international
-    ["international", "International"]
+    ["international", "International"],
+    // Ajoutée pour le bouton de mise à jour du panneau latéral
+    ["update", "Mise à jour"]
 ];
 
 const initialState = useSettingsStore.getState();
