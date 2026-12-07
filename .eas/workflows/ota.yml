@@ -14,7 +14,7 @@
 #     PR de Release Please (tag X.Y.Z → production.yml : build + stores).
 #
 # Variable d'environnement EAS requise (environnement "production", secrète) :
-#   GITHUB_TAG_TOKEN : jeton GitHub avec le droit Contents: Read and write sur
+#   G_TAG_T : jeton GitHub avec le droit Contents: Read and write sur
 #   appen-isen/studysen, pour pousser le tag OTA.
 
 name: Mise à jour OTA (production)
@@ -92,11 +92,11 @@ jobs:
             - name: Créer et pousser le tag
               run: |
                   set -e
-                  if [ -z "$GITHUB_TAG_TOKEN" ]; then
-                    echo "GITHUB_TAG_TOKEN manquant : mise à jour publiée, mais pas de tag."
+                  if [ -z "$G_TAG_T" ]; then
+                    echo "G_TAG_T manquant : mise à jour publiée, mais pas de tag."
                     exit 1
                   fi
-                  REMOTE="https://x-access-token:${GITHUB_TAG_TOKEN}@github.com/appen-isen/studysen.git"
+                  REMOTE="https://x-access-token:${G_TAG_T}@github.com/appen-isen/studysen.git"
                   VERSION=$(node -p "require('./app.json').expo.version")
                   git fetch --quiet --tags "$REMOTE"
                   N=$(git tag --list "ota-${VERSION}.*" | wc -l | tr -d ' ')
