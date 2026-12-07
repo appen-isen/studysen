@@ -139,7 +139,7 @@
     },
     "owner": "appen",
     "runtimeVersion": {
-      "policy": "appVersion"
+      "policy": "fingerprint"
     },
     "updates": {
       "url": "https://u.expo.dev/adbbf1b2-db5b-43a9-8516-24e1e58be3fc"
