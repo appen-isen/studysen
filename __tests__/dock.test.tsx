@@ -318,6 +318,10 @@ describe("profile menu", () => {
                 .getState()
                 .setSettings("username", "Camille Martin")
         );
+        // Profil hors du dock : il est proposé dans le panneau
+        await act(() =>
+            useSettingsStore.getState().setSettings("profileInDock", false)
+        );
         await render(
             <SafeAreaProvider initialMetrics={SAFE_AREA}>
                 <ThemeProvider>
@@ -372,6 +376,26 @@ describe("profile menu", () => {
         await waitFor(() =>
             expect(mockRouter.push).toHaveBeenCalledWith("/inbox")
         );
+    });
+});
+
+describe("profile entry", () => {
+    it("is left out of the side panel when the Profil tab is in the dock (default)", async () => {
+        expect(useSettingsStore.getState().settings.profileInDock).toBe(true);
+        await render(
+            <SafeAreaProvider initialMetrics={SAFE_AREA}>
+                <ThemeProvider>
+                    <SideDrawerProvider>
+                        <ProfileMenuButton />
+                    </SideDrawerProvider>
+                </ThemeProvider>
+            </SafeAreaProvider>
+        );
+        await fireEvent.press(
+            screen.getByLabelText("Ouvrir le menu du profil")
+        );
+        expect(screen.getByText("Mes notes")).toBeTruthy();
+        expect(screen.queryByText("Profil")).toBeNull();
     });
 });
 

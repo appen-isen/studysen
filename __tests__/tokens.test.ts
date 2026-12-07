@@ -1,6 +1,8 @@
 import fs from "fs";
 import path from "path";
 import {
+    accentPalette,
+    ACCENT_COLORS,
     accessibility,
     dimensions,
     duration,
@@ -104,7 +106,7 @@ describe("palettes", () => {
             border: "#EFF3F4"
         });
         expect(palettes.dark).toMatchObject({
-            background: "#000000",
+            background: "#16181C",
             foreground: "#E7E9EA",
             primary: "#EFF3F4",
             mutedForeground: "#8B98A5",
@@ -154,6 +156,48 @@ describe("contrast (WCAG 2.1 AA)", () => {
                 ).toBeGreaterThanOrEqual(accessibility.minNonTextContrast);
             }
         );
+    }
+});
+
+describe("accent colors", () => {
+    const accentsOnly = ACCENT_COLORS.filter((a) => a !== "neutral");
+
+    it("neutral keeps the reference palette", () => {
+        for (const scheme of schemes) {
+            expect(accentPalette(scheme, "neutral")).toBe(palettes[scheme]);
+        }
+    });
+
+    it("only replaces primary, primaryForeground and ring, with primitives", () => {
+        const allowed = new Set<string>(Object.values(primitives));
+        for (const scheme of schemes) {
+            for (const accent of accentsOnly) {
+                const colors = accentPalette(scheme, accent);
+                const changed = (
+                    Object.keys(colors) as (keyof SemanticColors)[]
+                ).filter((key) => colors[key] !== palettes[scheme][key]);
+                expect(
+                    changed.every((key) =>
+                        ["primary", "primaryForeground", "ring"].includes(key)
+                    )
+                ).toBe(true);
+                expect(allowed.has(colors.primary)).toBe(true);
+            }
+        }
+    });
+
+    for (const scheme of schemes) {
+        it.each(accentsOnly)(`${scheme}: %s stays readable`, (accent) => {
+            const colors = accentPalette(scheme, accent);
+            // Texte d'un bouton plein
+            expect(
+                contrast(colors.primaryForeground, colors.primary)
+            ).toBeGreaterThanOrEqual(accessibility.minTextContrast);
+            // Texte et icônes colorés posés sur le fond (text-primary, onglet actif)
+            expect(
+                contrast(colors.primary, colors.background)
+            ).toBeGreaterThanOrEqual(accessibility.minTextContrast);
+        });
     }
 });
 
