@@ -95,7 +95,7 @@ jobs:
         if: always()
         # jamais rendre le check rouge : seul le résultat des tests compte
         continue-on-error: true
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         env:
           OUTCOME: ${{ steps.run.outcome }}
           SELECTED: ${{ steps.run.outputs.selected }}
