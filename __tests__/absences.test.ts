@@ -1,7 +1,11 @@
 import {
     absenceWindow,
     canJustify,
+    coveredAbsenceIds,
+    isCoveredBy,
     justificationDeadline,
+    parseUnavailabilityDate,
+    pendingJustificationIds,
     justificationReminders,
     formatDuration,
     formatTimeRange
@@ -260,6 +264,70 @@ describe("absence helpers", () => {
         const { start, end } = absenceWindow(null, now);
         expect(start).toEqual(new Date(2026, 0, 5, 8, 0));
         expect(end).toEqual(new Date(2026, 0, 5, 18, 0));
+    });
+});
+
+describe("absences covered by a justification", () => {
+    // Absence du 3 déc. 2026, 17:30 – 19:30 (voir le test ci-dessus)
+    const [unjustified, late, justified] =
+        parseAbsences(ABSENCES_PAGE).absences;
+    const at = (h: number, m = 0) => new Date(2026, 11, 3, h, m);
+
+    it("reads WebAurion's declared period dates", () => {
+        expect(parseUnavailabilityDate("18/09/2026 08:00")).toEqual(
+            new Date(2026, 8, 18, 8, 0)
+        );
+        expect(parseUnavailabilityDate("pas une date")).toBeNull();
+    });
+
+    it("covers every absence of the declared period, with a small tolerance", () => {
+        // Toute l'après-midi
+        expect(isCoveredBy(unjustified, { start: at(13), end: at(20) })).toBe(true);
+        // Horaires saisis arrondis (17:40 – 19:20)
+        expect(isCoveredBy(unjustified, { start: at(17, 40), end: at(19, 20) })).toBe(true);
+        // Seulement la première heure du cours : pas couverte
+        expect(isCoveredBy(unjustified, { start: at(17, 30), end: at(18, 30) })).toBe(false);
+        // Un autre jour
+        expect(
+            isCoveredBy(unjustified, {
+                start: new Date(2026, 11, 4, 8),
+                end: new Date(2026, 11, 4, 20)
+            })
+        ).toBe(false);
+    });
+
+    it("only reports absences that still need a justification", () => {
+        const ids = coveredAbsenceIds([unjustified, justified], [
+            { start: new Date(2020, 0, 1), end: new Date(2030, 0, 1) }
+        ]);
+        expect(ids).toContain(unjustified.id);
+        expect(ids).not.toContain(justified.id);
+    });
+
+    it("treats an absence covered by a declaration made on WebAurion as pending", () => {
+        const pending = pendingJustificationIds({
+            absences: [unjustified, late],
+            unavailabilities: [
+                {
+                    start: "03/12/2026 08:00",
+                    end: "03/12/2026 20:00",
+                    reason: "Maladie",
+                    comment: "",
+                    proof: null
+                }
+            ],
+            submittedIds: []
+        });
+        expect(pending.has(unjustified.id)).toBe(true);
+    });
+
+    it("keeps absences justified from the app", () => {
+        const pending = pendingJustificationIds({
+            absences: [unjustified],
+            unavailabilities: null,
+            submittedIds: ["autre-absence"]
+        });
+        expect([...pending]).toEqual(["autre-absence"]);
     });
 });
 
