@@ -14,7 +14,9 @@
       "appleTeamId": "3TRVKD22PY",
       "infoPlist": {
         "UIViewControllerBasedStatusBarAppearance": true,
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "AppStoreID": "6753770477",
+        "AppStoreCountry": "fr"
       },
       "entitlements": {
         "com.apple.security.application-groups": [
