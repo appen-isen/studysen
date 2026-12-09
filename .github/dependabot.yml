@@ -11,6 +11,11 @@ updates:
       interval: "weekly"
       day: "monday"
     open-pull-requests-limit: 10
+    ignore:
+      # cheerio >= 1.0.0 importe undici et node:stream (Node uniquement) :
+      # Metro ne peut pas les bundler, les builds EAS échouent. Rester en
+      # 1.0.0-rc.12 tant que le code n'importe pas une variante sans Node.
+      - dependency-name: "cheerio"
 
   - package-ecosystem: "github-actions"
     directory: "/"
