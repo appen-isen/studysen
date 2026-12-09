@@ -223,6 +223,26 @@ export function isKeycloakLoginPage(html: string): boolean {
     return load(html)("form#kc-form-login").length > 0;
 }
 
+// Vrai si une requête de données aboutit sur une page de connexion : la session
+// WebAurion a expiré (WebAurion ou l'ISEN redirigent alors vers leur formulaire).
+// Détection peu coûteuse (sans analyser le HTML) : elle s'applique à chaque réponse.
+export function isLoginResponse(url: string, html: string): boolean {
+    if (
+        /\/realms\/[^/]+\/(?:protocol|login-actions)\/|\/faces\/Login\.xhtml|\/webAurion\/login(?:[?#]|$)/i.test(
+            url
+        )
+    ) {
+        return true;
+    }
+    if (html.includes("kc-form-login") || html.includes("formulaireSpring")) {
+        return true;
+    }
+    // Requête Ajax JSF : la redirection vers la connexion est dans la réponse partielle
+    return /<partial-response[\s\S]*<redirect\s+url="[^"]*(?:Login\.xhtml|\/login|\/realms\/)/i.test(
+        html
+    );
+}
+
 // Adresse d'envoi du formulaire Keycloak (contient un session_code à usage unique)
 export function getKeycloakLoginAction(html: string): string | null {
     const action = load(html)("form#kc-form-login").attr("action");
