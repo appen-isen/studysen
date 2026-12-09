@@ -3,6 +3,7 @@ import useAbsencesStore from "@/stores/absencesStore";
 import useSessionStore from "@/stores/sessionStore";
 import { refreshAbsenceReminders, updateAbsences } from "./syncService";
 import { getUserErrorMessage } from "@/webAurion/api/errors";
+import { coveredAbsenceIds } from "@/utils/absences";
 import type {
     UnavailabilityValues,
     UploadFile
@@ -82,9 +83,20 @@ async function run() {
         update({ status: "sent" });
         const absences = useAbsencesStore.getState();
         absences.clearDraft(pending.draftKey);
-        // Plus de rappel pour cette absence : la justification est envoyée
-        if (pending.absenceId) {
-            absences.markSubmitted(pending.absenceId);
+        // Justification envoyée pour toutes les absences de la période déclarée
+        // (pas seulement celle d'où le formulaire a été ouvert) : plus de
+        // bouton « Justifier » ni de rappel pour elles
+        const covered = coveredAbsenceIds(absences.report?.absences ?? [], [
+            {
+                start: new Date(pending.values.start),
+                end: new Date(pending.values.end)
+            }
+        ]);
+        const justified = pending.absenceId
+            ? [pending.absenceId, ...covered]
+            : covered;
+        if (justified.length > 0) {
+            absences.markSubmitted(justified);
             void refreshAbsenceReminders();
         }
         void updateAbsences(true);
