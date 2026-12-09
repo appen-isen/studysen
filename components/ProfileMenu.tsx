@@ -10,7 +10,7 @@ import { DefaultAvatar } from "@/components/DefaultAvatar";
 import { resolveAvatarKind } from "@/utils/avatar";
 import { useLoginId, useStudentInfo } from "@/hooks/useStudentInfo";
 import { logout } from "@/services/auth";
-import { useAppUpdate } from "@/hooks/useAppUpdate";
+import { useStoreUpdate } from "@/hooks/useAppUpdate";
 import useProfileStore from "@/stores/profileStore";
 import useSettingsStore from "@/stores/settingsStore";
 import { requireOptionalNativeModule } from "expo-modules-core";
@@ -238,8 +238,8 @@ export function UserAvatar({
 export function ProfileMenuButton({ hat = true }: { hat?: boolean } = {}) {
     const { open } = useSideDrawer();
     const { colors } = useTheme();
-    // Pastille : une mise à jour attend dans le menu
-    const { isReady: updateReady } = useAppUpdate();
+    // Pastille : une nouvelle version du store attend dans le menu
+    const { isAvailable: updateReady } = useStoreUpdate();
     return (
         <Pressable
             onPress={open}
@@ -547,7 +547,7 @@ function DrawerContent({
 
             {/* Réglages et informations, en bas */}
             <View style={styles.secondaryBlock}>
-                {/* Nouvelle version téléchargée : visible jusqu'à son installation */}
+                {/* Nouvelle version sur les stores : visible jusqu'à son installation */}
                 <UpdateButton />
                 <View
                     style={[
@@ -569,19 +569,27 @@ function DrawerContent({
     );
 }
 
-// Bouton « Mettre à jour » : redémarre l'app sur la version déjà téléchargée
+// Bouton « Mettre à jour » : installe la nouvelle version publiée sur les stores
+// (écran Google Play sur Android, page App Store sur iOS). Les mises à jour
+// OTA, elles, s'appliquent seules et n'affichent rien.
 function UpdateButton() {
     const { colors } = useTheme();
-    const { isReady, isApplying, apply } = useAppUpdate();
-    if (!isReady) return null;
+    const { isAvailable, isStarting: isApplying, start } = useStoreUpdate();
+    if (!isAvailable) return null;
     return (
         <AnimatedPressable
-            onPress={apply}
+            onPress={start}
+            // 36 pt visibles, 44 pt de zone de toucher
+            hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
             disabled={isApplying}
             scale={0.97}
             accessibilityRole="button"
             accessibilityLabel="Mettre à jour l'application"
-            accessibilityHint="Redémarre Studysen sur la nouvelle version"
+            accessibilityHint={
+                Platform.OS === "ios"
+                    ? "Ouvre la page de Studysen sur l'App Store"
+                    : "Installe la nouvelle version depuis Google Play"
+            }
             accessibilityState={{ busy: isApplying, disabled: isApplying }}
             style={[styles.updateButton, { backgroundColor: colors.primary }]}
         >
@@ -590,12 +598,12 @@ function UpdateButton() {
             ) : (
                 <AppIcon
                     name="update"
-                    size={20}
+                    size={16}
                     color={colors.primaryForeground}
                 />
             )}
-            <Text variant="bodyBold" tone="onPrimary">
-                {isApplying ? "Redémarrage…" : "Mettre à jour"}
+            <Text variant="label" tone="onPrimary">
+                {isApplying ? "Ouverture…" : "Mettre à jour"}
             </Text>
         </AnimatedPressable>
     );
@@ -727,15 +735,16 @@ const styles = StyleSheet.create({
         marginBottom: 8
     },
     // Bouton plein, juste au-dessus des réglages
+    // Pastille compacte, alignée à gauche (zone de toucher de 44 pt conservée)
     updateButton: {
+        alignSelf: "flex-start",
         flexDirection: "row",
         alignItems: "center",
-        justifyContent: "center",
-        gap: 10,
-        minHeight: 48,
+        gap: 6,
+        minHeight: 36,
         borderRadius: radius.full,
-        paddingHorizontal: 20,
-        marginBottom: 16
+        paddingHorizontal: 14,
+        marginBottom: 12
     },
     // Pastille sur l'avatar de l'en-tête (même dessin que « nouveaux posts »)
     updateBadge: {
