@@ -61,6 +61,30 @@ jobs:
       - run: npx --no-install expo customize tsconfig.json
       - run: npx --no-install tsc --noEmit
 
+  # Bundle Metro, comme l'étape « export:embed » des builds EAS. Jest tourne
+  # sous Node et ne voit pas les imports que React Native ne sait pas résoudre
+  # (ex. cheerio 1.x → node:stream, qui cassait les builds de la 1.9.0).
+  bundle:
+    name: Bundle ${{ matrix.platform }}
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [android, ios]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: expo export (${{ matrix.platform }})
+        env:
+          CI: 1
+        run: npx --no-install expo export --platform ${{ matrix.platform }} --output-dir "$RUNNER_TEMP/export"
+
   tests:
     name: Jest (noyau + répertoires modifiés)
     needs: changes
