@@ -12,6 +12,7 @@ import {
     isInvalidCredentialsMessage,
     MENU_LABELS,
     isKeycloakLoginPage,
+    isLoginResponse,
     resolveRedirectUrl,
     SIDEBAR_SUBMENUS,
     getSidebarMenuId,
@@ -83,6 +84,11 @@ export {
 
 // Suivi manuel des redirections (voir fetchText)
 const MAX_REDIRECTS = 10;
+// Déconnexion de l'authentification unique ISEN (Keycloak, protocole CAS)
+const SSO_LOGOUT_URL =
+    "https://auth3.isen-ouest.fr/realms/ISEN/protocol/cas/logout";
+// Identifiants refusés par Keycloak (valeur interne, jamais une vraie page)
+const KEYCLOAK_REFUSED = "\u0000keycloak-refused";
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 export class Session {
@@ -99,6 +105,18 @@ export class Session {
 
     private demo_mode: boolean = false;
 
+    // Reconnexion automatique quand la session WebAurion expire (identifiants
+    // enregistrés, voir services/syncService.ts). Sans elle, l'erreur remonte.
+    private reauthenticate: (() => Promise<boolean>) | null = null;
+    // Connexion en cours : la page de connexion est alors la réponse attendue
+    private loggingIn = false;
+    // Erreur HTTP attendue (déconnexion SSO sans session) : pas de journal
+    private quietHttpErrors = false;
+
+    public setReauthenticator(reauthenticate: () => Promise<boolean>): void {
+        this.reauthenticate = reauthenticate;
+    }
+
     // File des navigations : WebAurion garde une seule page active par session,
     // deux navigations simultanées (synchro du planning et page Absences, par
     // exemple) se mélangent et échouent. Chaque lecture attend la précédente.
@@ -114,7 +132,7 @@ export class Session {
             const entry = {
                 urgent,
                 start: () => {
-                    task()
+                    this.runWithRelogin(task)
                         .then(resolve, reject)
                         .finally(() => {
                             this.busy = false;
@@ -134,6 +152,29 @@ export class Session {
             }
             this.next();
         });
+    }
+
+    // Session expirée : reconnexion puis une seule nouvelle tentative.
+    // Sans risque pour un envoi de formulaire : la page de connexion reçue
+    // à la place prouve que WebAurion ne l'a pas traité.
+    private async runWithRelogin<T>(task: () => Promise<T>): Promise<T> {
+        try {
+            return await task();
+        } catch (error) {
+            const expired =
+                error instanceof AurionError && error.kind === "session";
+            if (!expired || !this.reauthenticate || this.demo_mode) throw error;
+            console.warn("Session WebAurion expirée : reconnexion");
+            this.clearViewStateCache();
+            let renewed = false;
+            try {
+                renewed = await this.reauthenticate();
+            } catch (cause) {
+                console.warn("Reconnexion WebAurion impossible :", cause);
+            }
+            if (!renewed) throw error;
+            return task();
+        }
     }
 
     private next() {
@@ -233,8 +274,17 @@ export class Session {
                 // En cas d'erreur HTTP : le corps (page HTML) ne va qu'aux journaux
                 if (!res.ok) {
                     const err = new AurionHttpError(res.status, url, text);
-                    console.warn(err.message, text.slice(0, 256));
+                    if (!this.quietHttpErrors) {
+                        console.warn(err.message, text.slice(0, 256));
+                    }
                     throw err;
+                }
+                // Page de connexion à la place des données : session expirée
+                if (!this.loggingIn && isLoginResponse(currentUrl, text)) {
+                    throw new AurionError(
+                        "session",
+                        `Session expired for ${url}`
+                    );
                 }
                 if (__DEV__) {
                     console.log(
@@ -271,50 +321,53 @@ export class Session {
             return true;
         }
 
+        this.loggingIn = true;
+        try {
+            return await this.loginSteps(username, password);
+        } finally {
+            this.loggingIn = false;
+        }
+    }
+
+    private async loginSteps(
+        username: string,
+        password: string
+    ): Promise<boolean> {
         //Les paramètres nécessaires pour effectuer une requête POST
         const params = new URLSearchParams();
         // Espaces parasites (clavier, autoremplissage) : refusés par le serveur
         params.append("username", username.trim());
         params.append("password", password);
 
-        // 1. Formulaire de connexion WebAurion (faces/Login.xhtml → POST /login), comme
-        //    un navigateur. Toujours actif : il répond "Login ou mot de passe invalide".
-        await this.sendGET<string>("/faces/Login.xhtml");
-        let page = await this.sendPOST<string>(`/login`, params);
-        if (
-            page.includes("Login or password invalid") ||
-            page.includes("Login ou mot de passe invalide")
-        ) {
-            return false;
+        // 1. Authentification unique ISEN d'abord (Keycloak) : WebAurion y renvoie
+        //    depuis sa page d'accueil. Seule voie qui ouvre une session SSO
+        //    « Se souvenir de moi », réutilisable plus tard sans mot de passe.
+        let page = await this.sendGET<string>("/");
+        if (!isKeycloakLoginPage(page) && getName(page)) {
+            // Session SSO encore ouverte (compte inconnu) : on la ferme pour se
+            // connecter avec les identifiants saisis, jamais avec ceux d'un autre
+            await this.logoutSso();
+            page = await this.sendGET<string>("/");
         }
-
-        // 2. Si WebAurion renvoie vers l'authentification unique ISEN (Keycloak)
         if (isKeycloakLoginPage(page)) {
-            const action = getKeycloakLoginAction(page);
-            if (!action) {
-                throw new AurionError(
-                    "unexpected",
-                    "Formulaire de connexion ISEN introuvable",
-                    "La page de connexion ISEN est introuvable. Réessayez plus tard."
-                );
-            }
-            params.append("credentialId", "");
-            page = await this.sendPOST<string>(action, params);
-            // Toujours sur le formulaire : Keycloak a refusé la connexion
-            if (isKeycloakLoginPage(page)) {
-                const message = getKeycloakError(page);
-                console.warn(
-                    "Connexion refusée par l'ISEN :",
-                    message ?? "aucun message"
-                );
-                // Autre motif que les identifiants (délai expiré, compte bloqué...) :
-                // on remonte le message exact de l'ISEN au lieu de "mot de passe incorrect"
-                if (message && !isInvalidCredentialsMessage(message)) {
-                    throw new AurionError("rejected", message, message);
-                }
+            page = await this.submitKeycloakForm(page, params);
+        } else {
+            // 2. Secours : formulaire de WebAurion (faces/Login.xhtml → POST /login),
+            //    comme un navigateur. Il répond "Login ou mot de passe invalide".
+            await this.sendGET<string>("/faces/Login.xhtml");
+            page = await this.sendPOST<string>(`/login`, params);
+            if (
+                page.includes("Login or password invalid") ||
+                page.includes("Login ou mot de passe invalide")
+            ) {
                 return false;
             }
+            // WebAurion peut lui aussi renvoyer vers l'authentification ISEN
+            if (isKeycloakLoginPage(page)) {
+                page = await this.submitKeycloakForm(page, params);
+            }
         }
+        if (page === KEYCLOAK_REFUSED) return false;
 
         // 3. Vérification stricte : sans le nom de l'utilisateur, la page n'est pas WebAurion
         const name = getName(page);
@@ -330,6 +383,92 @@ export class Session {
         // On repart sur un ViewState propre après login
         this.clearViewStateCache();
         return true;
+    }
+
+    // Envoie le formulaire Keycloak de l'ISEN (identifiants + « Se souvenir de
+    // moi ») et renvoie la page WebAurion obtenue, ou KEYCLOAK_REFUSED si
+    // l'ISEN refuse les identifiants
+    private async submitKeycloakForm(
+        page: string,
+        credentials: URLSearchParams
+    ): Promise<string> {
+        const action = getKeycloakLoginAction(page);
+        if (!action) {
+            throw new AurionError(
+                "unexpected",
+                "Formulaire de connexion ISEN introuvable",
+                "La page de connexion ISEN est introuvable. Réessayez plus tard."
+            );
+        }
+        const params = new URLSearchParams(credentials);
+        params.append("credentialId", "");
+        // « Se souvenir de moi » : session SSO durable, qui permet de rouvrir
+        // WebAurion plus tard sans renvoyer le mot de passe (resumeSso)
+        params.append("rememberMe", "on");
+        const result = await this.sendPOST<string>(action, params);
+        // Toujours sur le formulaire : Keycloak a refusé la connexion
+        if (isKeycloakLoginPage(result)) {
+            const message = getKeycloakError(result);
+            console.warn(
+                "Connexion refusée par l'ISEN :",
+                message ?? "aucun message"
+            );
+            // Autre motif que les identifiants (délai expiré, compte bloqué...) :
+            // on remonte le message exact de l'ISEN au lieu de "mot de passe incorrect"
+            if (message && !isInvalidCredentialsMessage(message)) {
+                throw new AurionError("rejected", message, message);
+            }
+            return KEYCLOAK_REFUSED;
+        }
+        return result;
+    }
+
+    /**
+     * Rouvre une session WebAurion sans mot de passe, grâce à la session SSO de
+     * l'ISEN (cookie Keycloak « Se souvenir de moi ») : comme un navigateur,
+     * WebAurion renvoie vers l'ISEN, qui renvoie aussitôt vers WebAurion.
+     * false si la session SSO a expiré (formulaire de connexion affiché) ou
+     * si l'ISEN est injoignable.
+     */
+    public async resumeSso(): Promise<boolean> {
+        if (this.demo_mode) return true;
+        this.loggingIn = true;
+        try {
+            const page = await this.sendGET<string>("/");
+            if (isKeycloakLoginPage(page)) return false;
+            const name = getName(page);
+            if (!name) return false;
+            this.username = name;
+            this.clearViewStateCache();
+            console.log(`Session WebAurion rouverte par SSO (${name})`);
+            return true;
+        } catch (error) {
+            console.warn("Reprise de la session SSO impossible :", error);
+            return false;
+        } finally {
+            this.loggingIn = false;
+        }
+    }
+
+    /**
+     * Ferme la session SSO de l'ISEN sur ce téléphone (déconnexion, ou avant une
+     * connexion manuelle) : le compte suivant ne peut jamais hériter du précédent.
+     * Sans effet hors ligne ou sans session.
+     */
+    public async logoutSso(): Promise<void> {
+        if (this.demo_mode) return;
+        // Peut être appelée pendant une connexion : on rétablit l'état d'avant
+        const wasLoggingIn = this.loggingIn;
+        this.loggingIn = true;
+        this.quietHttpErrors = true;
+        try {
+            await this.sendGET<string>(SSO_LOGOUT_URL);
+        } catch {
+            // 400 sans session SSO, ou hors ligne : rien à fermer
+        } finally {
+            this.loggingIn = wasLoggingIn;
+            this.quietHttpErrors = false;
+        }
     }
 
     //On retourne le nom de l'utilisateur

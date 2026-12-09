@@ -6,6 +6,7 @@ import useSettingsStore, {
 import { initializeWebaurionStores } from "@/stores/webaurionStore";
 import { syncInBackground } from "./syncService";
 import { checkForAppUpdateInBackground } from "./appUpdates";
+import { checkStoreUpdate } from "./storeUpdates";
 
 // Tâche de fond : relit le planning et les notes quand l'app est fermée, pour
 // notifier un cours déplacé ou une nouvelle note. Le système choisit le moment
@@ -40,8 +41,10 @@ if (TaskManager && BackgroundTask) {
                     initializeWebaurionStores()
                 ]);
             }
-            // Nouvelle version de l'app : téléchargée et annoncée, même app fermée
+            // Mise à jour OTA téléchargée en silence (appliquée au prochain lancement) ;
+            // nouvelle version sur les stores : notifiée, même app fermée
             await checkForAppUpdateInBackground();
+            await checkStoreUpdate();
             const ok = await syncInBackground();
             return ok
                 ? BackgroundTask.BackgroundTaskResult.Success
