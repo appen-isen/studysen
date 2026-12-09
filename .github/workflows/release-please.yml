@@ -85,6 +85,80 @@ jobs:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
 
+      # Un tag n'est poussé qu'UNE fois : EAS lance production.yml à chaque push
+      
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          token: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
+
+      # La PR de release fusionnée est le seul commit qui modifie le manifeste
+      # (« ne pas modifier à la main », voir docs/RELEASES.md). --first-parent :
+      # commit de fusion, celui que Release Please utilise pour le tag.
+      - name: PR de release fusionnée dans ce push ?
+        id: pending
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -e
+          if git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            RANGE="$BEFORE..$GITHUB_SHA"
+          else
+            RANGE="$GITHUB_SHA~1..$GITHUB_SHA"
+          fi
+          SHA=$(git log -1 --first-parent --format=%H "$RANGE" -- .release-please-manifest.json)
+          if [ -z "$SHA" ]; then
+            echo "Pas de PR de release dans ce push"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Tag sans « v » ni composant (release-please-config.json)
+          TAG=$(git show "$SHA:.release-please-manifest.json" \
+            | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s)["."]))')
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
+            echo "Le tag $TAG existe déjà : rien à signer"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "Release $TAG sur $SHA"
+          {
+            echo "release=true"
+            echo "tag=$TAG"
+            echo "sha=$SHA"
+          } >> "$GITHUB_OUTPUT"
+
+      # Secret attendu : GPG_PRIVATE_KEY (export armored, clé sans passphrase).
+      # La clé publique doit être enregistrée en « GPG key » sur le compte
+      # GitHub du signataire. Sans clé, Release Please crée lui-même un tag
+      # léger (un seul push aussi).
+      - name: Importer la clé GPG de signature
+        # secrets ne peut pas être testé dans `if:` → variable d'env intermédiaire
+        env:
+          HAS_GPG: ${{ secrets.GPG_PRIVATE_KEY != '' }}
+        if: steps.pending.outputs.release == 'true' && env.HAS_GPG == 'true'
+        uses: crazy-max/ghaction-import-gpg@v6
+        with:
+          gpg_private_key: ${{ secrets.GPG_PRIVATE_KEY }}
+          git_user_signingkey: true
+          git_tag_gpgsign: true
+
+      - name: Tag annoté signé
+        env:
+          HAS_GPG: ${{ secrets.GPG_PRIVATE_KEY != '' }}
+          TAG: ${{ steps.pending.outputs.tag }}
+          SHA: ${{ steps.pending.outputs.sha }}
+        if: steps.pending.outputs.release == 'true' && env.HAS_GPG == 'true'
+        run: |
+          set -e
+          git config user.name "sony-level"
+          git config user.email "116947405+sony-level@users.noreply.github.com"
+          # Tag annoté + signature GPG, vérification locale, puis push unique
+          # (sans « + » : jamais de remplacement d'un tag existant)
+          git tag -s "$TAG" "$SHA" -m "Studysen $TAG"
+          git tag -v "$TAG"
+          git push origin "refs/tags/$TAG"
+
+      # Crée la GitHub Release (et le tag s'il n'existe pas encore)
       - name: Release Please
         id: release
         uses: googleapis/release-please-action@v5
@@ -93,51 +167,16 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
-      # release-please crée un tag léger NON signé via l'API : on le remplace
-      # par un tag annoté signé GPG → badge « Verified » sur GitHub.
-      # Secret attendu : GPG_PRIVATE_KEY (export armored, clé sans passphrase).
-      # La clé publique doit être enregistrée en « GPG key » sur le compte
-      # GitHub du signataire.
-      - uses: actions/checkout@v7
-        if: steps.release.outputs.release_created == 'true'
-        with:
-          fetch-depth: 0
-
-      - name: Importer la clé GPG de signature
-        id: gpg-import
-        # secrets ne peut pas être testé dans `if:` → variable d'env intermédiaire
+      - name: Tag attendu = tag de la release
+        if: steps.pending.outputs.release == 'true'
         env:
-          HAS_GPG: ${{ secrets.GPG_PRIVATE_KEY != '' }}
-        if: steps.release.outputs.release_created == 'true' && env.HAS_GPG == 'true'
-        uses: crazy-max/ghaction-import-gpg@v6
-        with:
-          gpg_private_key: ${{ secrets.GPG_PRIVATE_KEY }}
-          git_user_signingkey: true
-          git_tag_gpgsign: true
-
-      - name: Tag annoté signé
-        # Ne tourne que si la clé a bien été importée au step précédent
-        env:
-          HAS_GPG: ${{ secrets.GPG_PRIVATE_KEY != '' }}
+          EXPECTED: ${{ steps.pending.outputs.tag }}
+          CREATED: ${{ steps.release.outputs.release_created }}
           TAG: ${{ steps.release.outputs.tag_name }}
-          SHA: ${{ steps.release.outputs.sha }}
-          PUSH_TOKEN: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
-        if: steps.release.outputs.release_created == 'true' && env.HAS_GPG == 'true'
         run: |
-          set -e
-          git config user.name "sony-level"
-          git config user.email "116947405+sony-level@users.noreply.github.com"
-          # --no-tags : ne pas rapatrier le tag léger de release-please,
-          # sinon `git tag -s` échoue (« tag already exists »)
-          git fetch --no-tags origin "$SHA"
-          # Filet de sécurité si le tag existe déjà en local
-          git tag -d "$TAG" 2>/dev/null || true
-          # Tag annoté + signature GPG, puis vérification locale avant push
-          git tag -s "$TAG" "$SHA" -m "Studysen $TAG"
-          git tag -v "$TAG"
-          # Un seul push atomique remplace le tag léger distant
-          git push "https://x-access-token:${PUSH_TOKEN}@github.com/${{ github.repository }}.git" \
-            "+refs/tags/$TAG:refs/tags/$TAG"
+          if [ "$CREATED" != "true" ] || [ "$TAG" != "$EXPECTED" ]; then
+            echo "::warning::Tag $EXPECTED poussé, mais Release Please n'a pas créé la release attendue (release_created=$CREATED, tag=$TAG)"
+          fi
 
       - name: Résumé de la release
         if: steps.release.outputs.release_created == 'true'
