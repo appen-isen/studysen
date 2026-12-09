@@ -2,7 +2,7 @@
   "expo": {
     "name": "Studysen",
     "slug": "studysen",
-    "version": "1.8.0",
+    "version": "1.9.0",
     "orientation": "default",
     "icon": "./assets/branding/icon-dark.png",
     "scheme": "studysen",

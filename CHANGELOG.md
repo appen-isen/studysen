@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.9.0](https://github.com/appen-isen/studysen/compare/1.8.0...1.9.0) (2026-12-09)
+
+
+### Features
+
+* add SSO session recovery and store update checks [#197](https://github.com/appen-isen/studysen/issues/197) ([826f03d](https://github.com/appen-isen/studysen/commit/826f03d700ee72bfb22c0ff71b066a994e7e0ed3))
+* automate OTA updates and add store update controls [#197](https://github.com/appen-isen/studysen/issues/197) ([178ca83](https://github.com/appen-isen/studysen/commit/178ca830ec3714d91a653a5880784e9daa7f33fd))
+* reconnexion SSO, justifications, mises à jour silencieuses et versions natives ([#198](https://github.com/appen-isen/studysen/issues/198)) ([6d47159](https://github.com/appen-isen/studysen/commit/6d471590060314bd7b2dee231940f0748d042415)), closes [#197](https://github.com/appen-isen/studysen/issues/197)
+* recover expired sessions and match absence declarations [#197](https://github.com/appen-isen/studysen/issues/197) ([6ea6040](https://github.com/appen-isen/studysen/commit/6ea60409633b1ee3397a903fe7f2b5ee0ff2db28))
+
+
+### Bug Fixes
+
+* handle pending absences and store updates [#197](https://github.com/appen-isen/studysen/issues/197) ([c33c34d](https://github.com/appen-isen/studysen/commit/c33c34d70431171ea0cc035e18338236fb54703b))
+* handle pending absences and store updates [#197](https://github.com/appen-isen/studysen/issues/197) ([1dcb802](https://github.com/appen-isen/studysen/commit/1dcb802c329a64088c995af4824b1fadecf67bbb))
+* pin TypeScript to ESLint-compatible release ([ad79234](https://github.com/appen-isen/studysen/commit/ad792349de61010678d32c66403cdb362bffe770))
+
 ## [1.8.0](https://github.com/appen-isen/studysen/compare/1.7.0...1.8.0) (2026-12-07)
 
 
