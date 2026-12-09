@@ -5,6 +5,7 @@ import {
     getKeycloakLoginAction,
     isInvalidCredentialsMessage,
     isKeycloakLoginPage,
+    isLoginResponse,
     resolveRedirectUrl
 } from "@/webAurion/utils/AurionUtils";
 
@@ -80,9 +81,82 @@ describe("page parsing", () => {
     });
 });
 
-describe("Session.login (WebAurion form)", () => {
-    it("follows the post-login redirect itself, so the new session cookie is used", async () => {
+describe("expired session", () => {
+    const DATA = `<html><body><div id="form:j_idt1">Planning</div></body></html>`;
+
+    it("recognises a login page received instead of data", () => {
+        expect(isLoginResponse(`${BASE}/faces/Planning.xhtml`, DATA)).toBe(false);
+        expect(isLoginResponse(ACTION, keycloakPage())).toBe(true);
+        expect(isLoginResponse(`${BASE}/faces/Planning.xhtml`, loginPage())).toBe(true);
+        expect(isLoginResponse(`${BASE}/faces/Login.xhtml?cb=1`, "<html></html>")).toBe(true);
+        // Requête Ajax JSF redirigée vers la connexion
+        expect(
+            isLoginResponse(
+                `${BASE}/faces/Planning.xhtml`,
+                `<?xml version="1.0"?><partial-response><redirect url="/webAurion/faces/Login.xhtml"></redirect></partial-response>`
+            )
+        ).toBe(true);
+    });
+
+    it("logs in again with the saved credentials and replays the request once", async () => {
+        const session = new Session();
+        const reauthenticate = jest.fn(async () => true);
+        session.setReauthenticator(reauthenticate);
         mockFetch
+            // Session expirée : WebAurion renvoie vers l'authentification ISEN
+            .mockResolvedValueOnce(redirect(ACTION))
+            .mockResolvedValueOnce(response(keycloakPage()))
+            // Après reconnexion : les données
+            .mockResolvedValueOnce(response(DATA));
+        await expect(
+            session.exclusive(() => session.sendGET<string>("/faces/Planning.xhtml"))
+        ).resolves.toBe(DATA);
+        expect(reauthenticate).toHaveBeenCalledTimes(1);
+    });
+
+    it("reports the expired session when it cannot log in again", async () => {
+        const session = new Session();
+        session.setReauthenticator(async () => false);
+        mockFetch.mockResolvedValue(response(loginPage()));
+        await expect(
+            session.exclusive(() => session.sendGET<string>("/faces/Planning.xhtml"))
+        ).rejects.toMatchObject({ kind: "session" });
+    });
+
+    it("reopens WebAurion through ISEN single sign-on, without a password", async () => {
+        const session = new Session();
+        mockFetch
+            // WebAurion → ISEN (session SSO valide) → retour sur WebAurion
+            .mockResolvedValueOnce(redirect(ACTION))
+            .mockResolvedValueOnce(redirect(`${BASE}/faces/MainMenuPage.xhtml`))
+            .mockResolvedValueOnce(response(aurionHome("MARTIN Camille")));
+        await expect(session.resumeSso()).resolves.toBe(true);
+        expect(session.getUsername()).toBe("MARTIN Camille");
+        expect(calls().some(([, init]) => init.body?.includes("password"))).toBe(false);
+    });
+
+    it("needs the password once the single sign-on session has expired", async () => {
+        const session = new Session();
+        mockFetch.mockResolvedValueOnce(redirect(ACTION)).mockResolvedValueOnce(response(keycloakPage()));
+        await expect(session.resumeSso()).resolves.toBe(false);
+    });
+
+    it("does not treat the login form as an error while logging in", async () => {
+        const session = new Session();
+        mockFetch
+            .mockResolvedValueOnce(response(loginPage())) // GET "/"
+            .mockResolvedValueOnce(response(loginPage())) // GET faces/Login.xhtml
+            .mockResolvedValueOnce(response(aurionHome("MARTIN Camille")));
+        await expect(session.login("cmartin", "s3cret")).resolves.toBe(true);
+    });
+});
+
+// GET "/" sans redirection vers l'ISEN : connexion par le formulaire de WebAurion
+const noSso = () => mockFetch.mockResolvedValueOnce(response(loginPage()));
+
+describe("Session.login (WebAurion form fallback)", () => {
+    it("follows the post-login redirect itself, so the new session cookie is used", async () => {
+        noSso()
             .mockResolvedValueOnce(response(loginPage())) // GET faces/Login.xhtml
             .mockResolvedValueOnce(redirect("/webAurion/faces/MainMenuPage.xhtml")) // POST /login
             .mockResolvedValueOnce(response(aurionHome("Camille MARTIN"))); // GET accueil
@@ -91,11 +165,11 @@ describe("Session.login (WebAurion form)", () => {
         await expect(session.login(" cmartin ", "s3cret")).resolves.toBe(true);
         expect(session.getUsername()).toBe("Camille MARTIN");
 
-        const [loginUrl, loginInit] = calls()[0];
+        const [loginUrl, loginInit] = calls()[1];
         expect(loginUrl).toMatch(/\/faces\/Login\.xhtml\?cb=\d+$/);
         expect(loginInit.method).toBe("GET");
 
-        const [postUrl, postInit] = calls()[1];
+        const [postUrl, postInit] = calls()[2];
         expect(postUrl).toBe(`${BASE}/login`);
         expect(postInit.method).toBe("POST");
         const body = new URLSearchParams(postInit.body);
@@ -103,7 +177,7 @@ describe("Session.login (WebAurion form)", () => {
         expect(body.get("password")).toBe("s3cret"); // mot de passe intact
 
         // 302 après un POST : on continue en GET, sans corps ni Content-Type
-        const [homeUrl, homeInit] = calls()[2];
+        const [homeUrl, homeInit] = calls()[3];
         expect(homeUrl).toBe(`${BASE}/faces/MainMenuPage.xhtml`);
         expect(homeInit.method).toBe("GET");
         expect(homeInit.body).toBeUndefined();
@@ -114,33 +188,33 @@ describe("Session.login (WebAurion form)", () => {
     });
 
     it("returns false when WebAurion rejects the credentials", async () => {
-        mockFetch
+        noSso()
             .mockResolvedValueOnce(response(loginPage()))
             .mockResolvedValueOnce(response(loginPage("Login ou mot de passe invalide")));
         await expect(new Session().login("cmartin", "wrong")).resolves.toBe(false);
     });
 
     it("fails loudly on an unexpected page instead of pretending to be logged in", async () => {
-        mockFetch
+        noSso()
             .mockResolvedValueOnce(response(loginPage()))
             .mockResolvedValueOnce(response("<html><body>Maintenance</body></html>"));
         await expect(new Session().login("cmartin", "s3cret")).rejects.toThrow("page inattendue");
     });
 
     it("stops after too many redirects", async () => {
-        mockFetch
+        noSso()
             .mockResolvedValueOnce(response(loginPage()))
             .mockResolvedValue(redirect("/webAurion/login"));
         await expect(new Session().login("cmartin", "s3cret")).rejects.toThrow("Trop de redirections");
     });
 
     it("keeps the method and body on a 307 redirect", async () => {
-        mockFetch
+        noSso()
             .mockResolvedValueOnce(response(loginPage()))
             .mockResolvedValueOnce(redirect("/webAurion/login2", 307))
             .mockResolvedValueOnce(response(aurionHome("Camille MARTIN")));
         await new Session().login("cmartin", "s3cret");
-        const [, init] = calls()[2];
+        const [, init] = calls()[3];
         expect(init.method).toBe("POST");
         expect(new URLSearchParams(init.body).get("username")).toBe("cmartin");
     });
@@ -153,10 +227,10 @@ describe("Session.login (WebAurion form)", () => {
     });
 });
 
-describe("Session.login (ISEN single sign-on fallback)", () => {
+describe("Session.login (ISEN single sign-on first)", () => {
+    // GET "/" → authentification ISEN (CAS) → formulaire Keycloak
     const toKeycloak = () =>
         mockFetch
-            .mockResolvedValueOnce(response(loginPage()))
             .mockResolvedValueOnce(redirect("https://auth3.isen-ouest.fr/realms/ISEN/protocol/cas/login?service=x"))
             .mockResolvedValueOnce(response(keycloakPage()));
 
@@ -169,7 +243,34 @@ describe("Session.login (ISEN single sign-on fallback)", () => {
         await expect(new Session().login("cmartin", "s3cret")).resolves.toBe(true);
         const kcPost = calls().find(([url]) => url === ACTION)!;
         expect(kcPost[1].method).toBe("POST");
-        expect(new URLSearchParams(kcPost[1].body).has("credentialId")).toBe(true);
+        const body = new URLSearchParams(kcPost[1].body);
+        expect(body.has("credentialId")).toBe(true);
+        // Session SSO durable, réutilisable sans mot de passe
+        expect(body.get("rememberMe")).toBe("on");
+        // Le formulaire de WebAurion n'est pas utilisé
+        expect(calls().some(([url]) => url === `${BASE}/login`)).toBe(false);
+    });
+
+    it("still follows Keycloak when WebAurion's own form redirects there", async () => {
+        noSso()
+            .mockResolvedValueOnce(response(loginPage())) // GET faces/Login.xhtml
+            .mockResolvedValueOnce(redirect(ACTION.replace("login-actions/authenticate", "protocol/cas/login")))
+            .mockResolvedValueOnce(response(keycloakPage()))
+            .mockResolvedValueOnce(response(aurionHome("Camille MARTIN")));
+        await expect(new Session().login("cmartin", "s3cret")).resolves.toBe(true);
+    });
+
+    it("closes an open single sign-on session before logging in with the typed credentials", async () => {
+        mockFetch
+            .mockResolvedValueOnce(response(aurionHome("Autre COMPTE"))) // SSO d'un compte inconnu
+            .mockResolvedValueOnce(response("", 200)) // cas/logout
+            .mockResolvedValueOnce(redirect("https://auth3.isen-ouest.fr/realms/ISEN/protocol/cas/login?service=x"))
+            .mockResolvedValueOnce(response(keycloakPage()))
+            .mockResolvedValueOnce(response(aurionHome("Camille MARTIN")));
+        const session = new Session();
+        await expect(session.login("cmartin", "s3cret")).resolves.toBe(true);
+        expect(session.getUsername()).toBe("Camille MARTIN");
+        expect(calls()[1][0]).toMatch(/\/protocol\/cas\/logout/);
     });
 
     it("returns false when Keycloak rejects the credentials", async () => {

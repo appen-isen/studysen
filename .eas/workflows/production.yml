@@ -68,10 +68,36 @@ jobs:
                     fi
                   fi
 
+    # un build store seulement si aucun build de production n'a déjà
+    # la même empreinte native (sinon le code est déjà parti en OTA, ota.yml)
+    fingerprint:
+        name: Empreinte native
+        needs: [verify]
+        type: fingerprint
+        environment: production
+
+    get_android_build:
+        name: Build Android compatible ?
+        needs: [fingerprint]
+        type: get-build
+        params:
+            platform: android
+            profile: production
+            fingerprint_hash: ${{ needs.fingerprint.outputs.android_fingerprint_hash }}
+
+    get_ios_build:
+        name: Build iOS compatible ?
+        needs: [fingerprint]
+        type: get-build
+        params:
+            platform: ios
+            profile: production
+            fingerprint_hash: ${{ needs.fingerprint.outputs.ios_fingerprint_hash }}
+
     build_android:
         name: Build Android
-        needs: [verify]
-        if: ${{ inputs.platform != 'ios' }}
+        needs: [get_android_build]
+        if: ${{ inputs.platform != 'ios' && !needs.get_android_build.outputs.build_id }}
         type: build
         params:
             platform: android
@@ -80,8 +106,8 @@ jobs:
 
     build_ios:
         name: Build iOS
-        needs: [verify]
-        if: ${{ inputs.platform != 'android' }}
+        needs: [get_ios_build]
+        if: ${{ inputs.platform != 'android' && !needs.get_ios_build.outputs.build_id }}
         type: build
         params:
             platform: ios

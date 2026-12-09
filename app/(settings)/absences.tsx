@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
     ActivityIndicator,
     Pressable,
@@ -40,7 +40,8 @@ import {
     canJustify,
     formatAbsenceDay,
     formatDuration,
-    formatTimeRange
+    formatTimeRange,
+    pendingJustificationIds
 } from "@/utils/absences";
 import { getResponsiveMaxWidth } from "@/utils/responsive";
 import type { Absence, Unavailability } from "@/webAurion/utils/AbsenceUtils";
@@ -60,6 +61,18 @@ export default function Absences() {
         (state) => state.unavailabilities
     );
     const submittedIds = useAbsencesStore((state) => state.submittedIds);
+    // Justification envoyée (depuis l'app ou sur WebAurion), en attente de
+    // validation : toutes les absences de la période déclarée, pas seulement
+    // celle depuis laquelle le formulaire a été ouvert
+    const pendingIds = useMemo(
+        () =>
+            pendingJustificationIds({
+                absences: report?.absences ?? [],
+                unavailabilities,
+                submittedIds
+            }),
+        [report, unavailabilities, submittedIds]
+    );
     const justification = useJustificationStore((state) => state.pending);
     const hidden = useSettingsStore((state) => state.settings.hideAbsences);
     const setSettings = useSettingsStore((state) => state.setSettings);
@@ -108,7 +121,7 @@ export default function Absences() {
     const toJustify =
         report?.absences.filter(
             (absence) =>
-                canJustify(absence) && !submittedIds.includes(absence.id)
+                canJustify(absence) && !pendingIds.has(absence.id)
         ).length ?? 0;
     const loading = refreshing && !report;
 
@@ -217,7 +230,7 @@ export default function Absences() {
                                         <AbsenceRow
                                             key={absence.id}
                                             absence={absence}
-                                            submitted={submittedIds.includes(
+                                            submitted={pendingIds.has(
                                                 absence.id
                                             )}
                                             sending={

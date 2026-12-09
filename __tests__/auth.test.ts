@@ -28,13 +28,16 @@ jest.mock("@/utils/widgetSync", () => ({
 }));
 
 it("logout clears every piece of user data (same steps as the old Profile screen)", () => {
-    useSessionStore.setState({ session: {} as never });
+    const logoutSso = jest.fn(async () => {});
+    useSessionStore.setState({ session: { logoutSso } as never });
     usePostsStore.setState({ lastSeenPostId: 12 });
     useProfileStore.setState({ photo: "data:image/jpeg;base64,AAAA", email: "camille.martin@exemple.fr" });
 
     logout();
 
     expect(useSessionStore.getState().session).toBeNull();
+    // La session SSO de l'ISEN est fermée aussi (« Se souvenir de moi »)
+    expect(logoutSso).toHaveBeenCalledTimes(1);
     expect(usePlanningStore.getState().planning).toEqual([]);
     expect(useNotesStore.getState().notes).toEqual([]);
     expect(usePostsStore.getState().lastSeenPostId).toBeNull();

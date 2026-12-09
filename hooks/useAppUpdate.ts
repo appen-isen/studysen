@@ -1,23 +1,29 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
 import { requireOptionalNativeModule } from "expo-modules-core";
 import {
-    announceAppUpdate,
     applyAppUpdate,
     checkForAppUpdate,
     updatesEnabled
 } from "@/services/appUpdates";
+import {
+    checkStoreUpdate,
+    startStoreUpdate,
+    useStoreUpdateStore
+} from "@/services/storeUpdates";
+
+// Absence minimale avant d'appliquer une mise à jour au retour dans l'app.
+
+export const APPLY_AFTER_BACKGROUND_MS = 10 * 60 * 1000;
 
 type UpdatesState = {
     isUpdatePending: boolean;
-    downloadedUpdateId: string | null;
     isStartupProcedureRunning: boolean;
     isBusy: boolean;
 };
 
 const IDLE: UpdatesState = {
     isUpdatePending: false,
-    downloadedUpdateId: null,
     isStartupProcedureRunning: false,
     isBusy: false
 };
@@ -35,47 +41,29 @@ const useUpdatesState: () => UpdatesState = useUpdates
           const state = useUpdates();
           return {
               isUpdatePending: state.isUpdatePending,
-              downloadedUpdateId:
-                  state.downloadedUpdate?.updateId ??
-                  (state.downloadedUpdate ? "rollback" : null),
               isStartupProcedureRunning: state.isStartupProcedureRunning,
               isBusy: state.isChecking || state.isDownloading
           };
       }
     : () => IDLE;
 
-// Une nouvelle version est-elle téléchargée et prête ? Le bouton « Mettre à jour »
-// s'affiche tant qu'elle n'est pas appliquée : après le redémarrage, l'app tourne
-// sur cette version et l'état repart à zéro.
-export function useAppUpdate() {
-    const { isUpdatePending } = useUpdatesState();
-    const [isApplying, setApplying] = useState(false);
-
-    const apply = useCallback(async () => {
-        setApplying(true);
-        try {
-            await applyAppUpdate();
-        } catch (error) {
-            console.warn(
-                "Redémarrage sur la nouvelle version impossible :",
-                error
-            );
-            setApplying(false);
-        }
-    }, []);
-
-    return {
-        isReady: updatesEnabled() && isUpdatePending,
-        isApplying,
-        apply
-    };
-}
-
-// À monter une seule fois (racine de l'app) : vérifie au lancement et à chaque retour
-// au premier plan, et notifie chaque nouvelle version téléchargée.
+// À monter une seule fois (racine de l'app). Mises à jour OTA sans action de
+// l'utilisateur : vérification au lancement et au retour au premier plan,
+// téléchargement en silence, application au prochain lancement ou au retour
+// dans l'app après une longue absence.
 export function useAppUpdateWatcher() {
-    const { downloadedUpdateId, isStartupProcedureRunning, isBusy } =
+    const { isUpdatePending, isStartupProcedureRunning, isBusy } =
         useUpdatesState();
+    // Lu par l'écouteur d'AppState (créé une seule fois)
+    const pendingRef = useRef(isUpdatePending);
+    useEffect(() => {
+        pendingRef.current = isUpdatePending;
+    }, [isUpdatePending]);
+
+    // Nouvelle version sur les stores : vérifiée au lancement
+    useEffect(() => {
+        void checkStoreUpdate({ force: true });
+    }, []);
 
     // Vérification au lancement (après celle, automatique, du démarrage natif)
     useEffect(() => {
@@ -85,18 +73,53 @@ export function useAppUpdateWatcher() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isStartupProcedureRunning]);
 
-    // Retour au premier plan : nouvelle vérification (limitée dans le temps)
     useEffect(() => {
+        let backgroundSince: number | null = null;
         const subscription = AppState.addEventListener("change", (next) => {
-            if (next === "active") void checkForAppUpdate();
+            if (next === "background") {
+                backgroundSince = Date.now();
+                return;
+            }
+            if (next !== "active") return;
+            const away =
+                backgroundSince === null ? 0 : Date.now() - backgroundSince;
+            backgroundSince = null;
+            // Version déjà téléchargée et longue absence : on l'applique
+            // (l'utilisateur revient comme après un nouveau lancement)
+            if (
+                updatesEnabled() &&
+                pendingRef.current &&
+                away >= APPLY_AFTER_BACKGROUND_MS
+            ) {
+                applyAppUpdate().catch((error) =>
+                    console.warn("Mise à jour OTA non appliquée :", error)
+                );
+                return;
+            }
+            // Sinon, nouvelles vérifications (limitées dans le temps)
+            void checkForAppUpdate();
+            void checkStoreUpdate();
         });
         return () => subscription.remove();
     }, []);
+}
 
-    // Nouvelle version téléchargée (quel que soit le chemin) : une notification
-    useEffect(() => {
-        if (downloadedUpdateId && updatesEnabled()) {
-            void announceAppUpdate(downloadedUpdateId);
+// Nouvelle version sur les stores : bouton « Mettre à jour » du menu, visible
+// jusqu'à l'installation (l'app relancée sur la nouvelle version ne la voit plus)
+export function useStoreUpdate() {
+    const isAvailable = useStoreUpdateStore((state) => state.available);
+    const [isStarting, setStarting] = useState(false);
+
+    const start = useCallback(async () => {
+        setStarting(true);
+        try {
+            await startStoreUpdate();
+        } catch (error) {
+            console.warn("Mise à jour depuis le store impossible :", error);
+        } finally {
+            setStarting(false);
         }
-    }, [downloadedUpdateId]);
+    }, []);
+
+    return { isAvailable, isStarting, start };
 }

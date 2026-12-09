@@ -28,6 +28,7 @@ import {
 } from "@/utils/studentProfile";
 import { API_BASE_URL } from "@/utils/config";
 import Session from "@/webAurion/api/Session";
+import { pendingJustificationIds } from "@/utils/absences";
 import { getScheduleDates } from "@/webAurion/utils/PlanningUtils";
 import { PlanningEvent } from "@/webAurion/utils/types";
 import { fetch } from "expo/fetch";
@@ -191,9 +192,18 @@ export async function updateAbsences(force = false): Promise<boolean> {
         const fresh = store.applyReport(report);
         if (unavailabilities !== undefined)
             store.setUnavailabilities(unavailabilities);
-        // Une absence déjà justifiée n'appelle aucune action
+        // Une absence déjà justifiée, ou couverte par une indisponibilité
+        // déclarée à l'avance, n'appelle aucune action
+        const { submittedIds } = useAbsencesStore.getState();
+        const pending = pendingJustificationIds({
+            absences: report.absences,
+            unavailabilities: unavailabilities ?? store.unavailabilities,
+            submittedIds
+        });
         for (const absence of fresh) {
-            if (absence.kind !== "justified") await notifyNewAbsence(absence);
+            if (absence.kind !== "justified" && !pending.has(absence.id)) {
+                await notifyNewAbsence(absence);
+            }
         }
         await refreshAbsenceReminders();
         return true;
@@ -207,8 +217,14 @@ export async function updateAbsences(force = false): Promise<boolean> {
 // Rappels de justification à partir des absences connues (après une synchro,
 // un envoi de justificatif ou un changement de réglage)
 export function refreshAbsenceReminders(): Promise<void> {
-    const { report, submittedIds } = useAbsencesStore.getState();
-    return syncAbsenceReminders(report?.absences ?? [], new Set(submittedIds));
+    const { report, unavailabilities, submittedIds } =
+        useAbsencesStore.getState();
+    const absences = report?.absences ?? [];
+    // Pas de rappel pour une absence déjà justifiée (app ou WebAurion)
+    return syncAbsenceReminders(
+        absences,
+        pendingJustificationIds({ absences, unavailabilities, submittedIds })
+    );
 }
 
 // Photo et email WebAurion : rafraîchis au plus une fois par jour (pages lourdes)
@@ -259,6 +275,28 @@ export async function updateProfileIfStale() {
     }
 }
 
+// Session expirée côté WebAurion (au bout d'un moment d'inactivité) : la session
+// se rouvre seule, puis rejoue la requête. D'abord par la session SSO de l'ISEN
+// (« Se souvenir de moi », sans mot de passe) ; le mot de passe enregistré ne
+// sert qu'en dernier recours, quand la session SSO a elle aussi expiré.
+// Identifiants refusés : plus aucune tentative (des échecs répétés peuvent
+// bloquer temporairement le compte ISEN).
+export function enableAutoRelogin(session: Session) {
+    let refused = false;
+    session.setReauthenticator(async () => {
+        if (await session.resumeSso()) return true;
+        if (refused) return false;
+        const [username, password] = await Promise.all([
+            getSecureStoreItem("username"),
+            getSecureStoreItem("password")
+        ]);
+        if (!username || !password) return false;
+        const ok = await session.login(username, password);
+        if (!ok) refused = true;
+        return ok;
+    });
+}
+
 // Tente une connexion automatique avec les identifiants stockés.
 // "refused" : l'ISEN refuse les identifiants ; "failed" : réseau ou page inattendue.
 export async function autoLogin(): Promise<"success" | "refused" | "failed"> {
@@ -270,12 +308,21 @@ export async function autoLogin(): Promise<"success" | "refused" | "failed"> {
     if (!storedUsername || !storedPassword) return "failed";
 
     const session = new Session();
+    // Session SSO de l'ISEN encore valide : pas besoin du mot de passe
+    if (await session.resumeSso()) {
+        enableAutoRelogin(session);
+        setSession(session);
+        setSettings("username", session.getUsername());
+        return "success";
+    }
     try {
         // Identifiants refusés : pas de session (sinon la synchro échoue en boucle)
         if (!(await session.login(storedUsername, storedPassword))) {
             console.warn("Automatic login refused by ISEN");
             return "refused";
         }
+        // Reconnexion automatique quand la session expire
+        enableAutoRelogin(session);
         //On sauvegarde la session dans le store
         setSession(session);
         //On sauvegarde le nom d'utilisateur dans les paramètres
