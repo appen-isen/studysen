@@ -1,4 +1,8 @@
-import type { Absence, AbsenceKind } from "@/webAurion/utils/AbsenceUtils";
+import type {
+    Absence,
+    AbsenceKind,
+    Unavailability
+} from "@/webAurion/utils/AbsenceUtils";
 
 // Libellé court du statut (badge)
 export const ABSENCE_KIND_LABEL: Record<AbsenceKind, string> = {
@@ -93,4 +97,84 @@ export function justificationReminders(
         hoursLeft,
         date: new Date(deadline.getTime() - hoursLeft * 3600 * 1000)
     })).filter((reminder) => reminder.date.getTime() > now.getTime());
+}
+
+// --- Absences couvertes par une justification ---
+// Une justification déclare une période (une matinée, une journée...) : elle
+// vaut pour toutes les absences de cette période, pas seulement pour celle
+// depuis laquelle le formulaire a été ouvert.
+
+// Tolérance sur chaque bord (heure saisie arrondie, cours décalé de quelques minutes)
+const COVER_TOLERANCE_MS = 15 * 60 * 1000;
+
+export type Period = { start: Date; end: Date };
+
+// "18/09/2026 08:00" (liste WebAurion) → Date ; null si illisible
+export function parseUnavailabilityDate(text: string): Date | null {
+    const match = text
+        .trim()
+        .match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/);
+    if (!match) return null;
+    const [, day, month, year, hours = "0", minutes = "0"] = match;
+    const date = new Date(
+        Number(year),
+        Number(month) - 1,
+        Number(day),
+        Number(hours),
+        Number(minutes)
+    );
+    return Number.isNaN(date.getTime()) ? null : date;
+}
+
+// Périodes des indisponibilités déclarées sur WebAurion (illisibles ignorées)
+export function unavailabilityPeriods(
+    unavailabilities: Unavailability[] | null | undefined
+): Period[] {
+    return (unavailabilities ?? []).flatMap((item) => {
+        const start = parseUnavailabilityDate(item.start);
+        const end = parseUnavailabilityDate(item.end);
+        return start && end && end > start ? [{ start, end }] : [];
+    });
+}
+
+// L'absence (créneau du cours, sinon la journée) est-elle dans la période ?
+export function isCoveredBy(absence: Absence, period: Period): boolean {
+    if (!dayOf(absence)) return false;
+    const window = absenceWindow(absence);
+    return (
+        period.start.getTime() <= window.start.getTime() + COVER_TOLERANCE_MS &&
+        period.end.getTime() >= window.end.getTime() - COVER_TOLERANCE_MS
+    );
+}
+
+// Absences à justifier couvertes par au moins une des périodes
+export function coveredAbsenceIds(
+    absences: Absence[],
+    periods: Period[]
+): string[] {
+    if (periods.length === 0) return [];
+    return absences
+        .filter(
+            (absence) =>
+                canJustify(absence) &&
+                periods.some((period) => isCoveredBy(absence, period))
+        )
+        .map((absence) => absence.id);
+}
+
+// Absences dont la justification est envoyée et attend la validation de l'ISEN :
+// envoyées depuis l'app, ou couvertes par une indisponibilité déclarée sur WebAurion
+export function pendingJustificationIds({
+    absences,
+    unavailabilities,
+    submittedIds
+}: {
+    absences: Absence[];
+    unavailabilities: Unavailability[] | null | undefined;
+    submittedIds: string[];
+}): Set<string> {
+    return new Set([
+        ...submittedIds,
+        ...coveredAbsenceIds(absences, unavailabilityPeriods(unavailabilities))
+    ]);
 }

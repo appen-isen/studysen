@@ -18,10 +18,61 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Une nouvelle version (et donc un build store) seulement si le code natif a
+  # changé depuis la dernière version X.Y.Z : module natif, SDK, plugin, config
+  # native. Sinon les changements partent en OTA (.eas/workflows/ota.yml) et
+  # Release Please ne propose rien. Même empreinte que runtimeVersion "fingerprint".
+  native-check:
+    name: Changement natif depuis la dernière version ?
+    if: github.repository == 'appen-isen/studysen'
+    runs-on: ubuntu-latest
+    outputs:
+      native: ${{ steps.compare.outputs.native }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Empreintes natives du commit et de la dernière version
+        id: compare
+        run: |
+          set -e
+          # Empreintes Android et iOS d'un dossier du dépôt
+          fingerprints() {
+            (
+              cd "$1"
+              npm ci --ignore-scripts --no-audit --no-fund >/dev/null
+              for platform in android ios; do
+                npx --no-install expo-updates fingerprint:generate --platform "$platform" 2>/dev/null \
+                  | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).hash))'
+              done
+            )
+          }
+          LAST=$(git describe --tags --abbrev=0 --match '[0-9]*.[0-9]*.[0-9]*' HEAD 2>/dev/null || true)
+          if [ -z "$LAST" ]; then
+            echo "Aucune version précédente : release native"
+            echo "native=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          CURRENT=$(fingerprints "$GITHUB_WORKSPACE")
+          git worktree add --detach "$RUNNER_TEMP/last-release" "$LAST" >/dev/null
+          PREVIOUS=$(fingerprints "$RUNNER_TEMP/last-release")
+          if [ "$CURRENT" = "$PREVIOUS" ]; then
+            echo "Code natif inchangé depuis $LAST : pas de nouvelle version, mise à jour OTA"
+            echo "native=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Code natif modifié depuis $LAST : nouvelle version (build store)"
+            echo "native=true" >> "$GITHUB_OUTPUT"
+          fi
+
   release-please:
     name: Release Please
+    needs: native-check
     # les releases de production vivent sur le dépôt officiel, pas sur les forks
-    if: github.repository == 'appen-isen/studysen'
+    if: github.repository == 'appen-isen/studysen' && needs.native-check.outputs.native == 'true'
     runs-on: ubuntu-latest
     steps:
       # Token de GitHub App (optionnel) : une PR ouverte avec GITHUB_TOKEN ne

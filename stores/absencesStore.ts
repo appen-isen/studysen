@@ -42,7 +42,7 @@ type AbsencesState = StoredAbsences & {
     // Enregistre un relevé et renvoie les absences apparues depuis le précédent
     applyReport: (report: AbsencesReport) => Absence[];
     setUnavailabilities: (unavailabilities: Unavailability[]) => void;
-    markSubmitted: (absenceId: string) => void;
+    markSubmitted: (absenceId: string | string[]) => void;
     saveDraft: (key: string, draft: JustifyDraft) => void;
     clearDraft: (key: string) => void;
     clearAbsences: () => void;
@@ -100,8 +100,10 @@ const useAbsencesStore = create<AbsencesState>()((set, get) => ({
         set({ unavailabilities });
         persist({ ...get(), unavailabilities });
     },
+    // Une absence, ou toutes celles couvertes par la période justifiée
     markSubmitted: (absenceId) => {
-        const submittedIds = [...new Set([...get().submittedIds, absenceId])];
+        const ids = Array.isArray(absenceId) ? absenceId : [absenceId];
+        const submittedIds = [...new Set([...get().submittedIds, ...ids])];
         set({ submittedIds });
         persist({ ...get(), submittedIds });
     },

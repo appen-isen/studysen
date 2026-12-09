@@ -33,7 +33,7 @@ import { getSecureStoreItem, setSecureStoreItem } from "@/stores/secureStore";
 import useSettingsStore from "@/stores/settingsStore";
 import { unregisterDeviceForNotifications } from "@/utils/notificationConfig";
 import { getResponsiveMaxWidth } from "@/utils/responsive";
-import { startAutoSync } from "@/services/syncService";
+import { enableAutoRelogin, startAutoSync } from "@/services/syncService";
 import { enableBackgroundSync } from "@/services/backgroundSync";
 import { getUserErrorMessage } from "@/webAurion/api/errors";
 
@@ -115,10 +115,16 @@ export default function LoginScreen() {
         // Requête de connexion
         const session = new Session();
 
+        // Connexion explicite : aucune session SSO d'un compte précédent ne doit
+        // être reprise, on repart d'une session ISEN vierge
         session
-            .login(username, password)
+            .logoutSso()
+            .then(() => session.login(username, password))
             .then(async (res) => {
                 if (res) {
+                    // Reconnexion automatique quand la session expire
+                    // (identifiants enregistrés juste en dessous)
+                    if (REMEMBER_CREDENTIALS) enableAutoRelogin(session);
                     setSession(session);
                     //On sauvegarde la session lorsque l'utilisateur relance l'app
                     if (REMEMBER_CREDENTIALS) {

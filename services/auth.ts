@@ -10,11 +10,16 @@ import { useSyncStore } from "@/stores/syncStore";
 import { useNotesStore, usePlanningStore } from "@/stores/webaurionStore";
 import { unregisterDeviceForNotifications } from "@/utils/notificationConfig";
 import { stopAutoSync } from "./syncService";
+import Session from "@/webAurion/api/Session";
 import { disableBackgroundSync } from "./backgroundSync";
 
 // Déconnexion : supprime les données de l'utilisateur (mêmes étapes que l'ancien
 // écran Profil). La redirection vers la connexion reste à la charge de l'appelant.
 export function logout() {
+    // Ferme aussi la session SSO de l'ISEN (« Se souvenir de moi ») : sinon
+    
+    const session = useSessionStore.getState().session ?? new Session();
+    void session.logoutSso();
     useSessionStore.getState().clearSession();
     usePlanningStore.getState().clearPlanning();
     useSyncStore.getState().clearAlreadySyncedPlanning();

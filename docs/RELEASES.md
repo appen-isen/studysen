@@ -63,14 +63,26 @@ Release Please gère uniquement la version visible (`expo.version`). EAS reste m
   - Si l'empreinte change (nouveau module natif, montée de SDK, plugin ou configuration native modifiés), une mise à jour OTA n'atteint plus les builds existants : il faut un nouveau build natif et une soumission aux stores.
   - Le passage de `appVersion` à `fingerprint` change lui-même le runtime : les builds publiés avant ce changement (1.5.0 et antérieurs) ne recevront plus aucune mise à jour OTA. Il faut un nouveau build store pour en profiter.
 
-Le passage à Expo SDK 58 modifie le code natif : la 1.4.0 **exige de nouveaux builds natifs iOS et Android**. Ne publie pas de mise à jour OTA pour cette version. Le workflow ne lance ni build, ni `eas update`, ni soumission aux stores. Après la création du tag :
+## Mise en production : OTA ou nouvelle version
 
-```bash
-git fetch upstream --tags
-git checkout 1.4.0
-eas build --platform all --profile production
-eas submit --platform all --profile production   # quand les builds sont validés
-```
+Le critère est l'empreinte du code natif, jamais le type de commit.
+
+| Ce qui change | Version | Build Expo | Arrivée chez l'utilisateur |
+|---|---|---|---|
+| JavaScript seulement (écrans, logique, styles) | inchangée, tag `ota-X.Y.Z.n` | aucun | mise à jour OTA **sans action** : appliquée au prochain lancement, ou au retour dans l'app après plus de 10 minutes d'absence |
+| Code natif (module natif, SDK, plugin, config native d'`app.json`) | nouvelle version `X.Y.Z` | Android + iOS | notification et bouton « Mettre à jour » dans le menu, jusqu'à l'installation depuis le store |
+
+### Changement JavaScript : OTA à chaque merge sur `main`
+
+[`.eas/workflows/ota.yml`](../.eas/workflows/ota.yml) : vérifications, puis empreinte native. Si les builds de production Android **et** iOS ont la même empreinte, le workflow publie la mise à jour OTA sur la branche `production`, puis pousse le tag `ota-<version>.<n>`. La version de l'app ne change pas. Il faut la variable d'environnement EAS **`G_TAG_T`** (environnement `production`, secrète) : un jeton GitHub avec *Contents: Read and write* sur `appen-isen/studysen`.
+
+### Changement natif : nouvelle version et build store
+
+- [`release-please.yml`](../.github/workflows/release-please.yml) compare d'abord l'empreinte native de `main` à celle de la dernière version `X.Y.Z` (job « Changement natif depuis la dernière version ? »). Si elle est **identique**, Release Please ne tourne pas : pas de PR de release, pas de version, et les commits restent en attente jusqu'au prochain changement natif. Si elle a **changé**, Release Please ouvre ou met à jour la PR de release, qui contient tous les commits depuis la dernière version.
+- La fusion de la PR de release crée le tag `X.Y.Z`, qui déclenche [`.eas/workflows/production.yml`](../.eas/workflows/production.yml) : vérifications, builds, puis soumission aux stores. Garde-fou : si un build de production a déjà la même empreinte, la plateforme concernée n'est pas rebuildée, ce qui économise le quota de builds EAS.
+- Dans l'app, `expo-in-app-updates` détecte la nouvelle version publiée : Google Play In-App Updates sur Android, `itunes.apple.com/lookup` sur iOS. Il faut donc que la version soit **réellement publiée** sur les stores (Google Play est soumis en *draft* : pense à la publier).
+
+Une mise à jour OTA manuelle reste possible avec `npm run update-production`, sans tag : réserve-la aux urgences.
 
 ## PR de release et CI
 

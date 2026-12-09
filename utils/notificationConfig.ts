@@ -425,21 +425,21 @@ export const notifyPlanningChanges = async (changes: PlanningChange[]) => {
     }
 };
 
-// Nouvelle version de l'app téléchargée (mise à jour OTA) : à installer depuis le menu
-export const notifyAppUpdateReady = async () => {
+// Nouvelle version de l'app sur l'App Store / le Play Store : à installer depuis le menu
+export const notifyStoreUpdate = async () => {
     if (!Notifications) return;
     if ((await getNotificationPermission()) !== "granted") return;
     try {
         await Notifications.scheduleNotificationAsync({
             content: {
-                title: "Mise à jour disponible",
-                body: "Une nouvelle version de Studysen est prête. Ouvrez l'app pour l'installer."
+                title: "Nouvelle version de Studysen",
+                body: "Ouvrez l'app pour l'installer depuis le menu."
             },
             trigger: null
         });
     } catch (error) {
         console.error(
-            "Impossible d'afficher la notification de mise à jour",
+            "Impossible d'afficher la notification de nouvelle version",
             error
         );
     }

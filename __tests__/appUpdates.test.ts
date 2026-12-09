@@ -12,16 +12,11 @@ jest.mock("expo-updates", () => ({
     fetchUpdateAsync: jest.fn(),
     reloadAsync: jest.fn()
 }));
-jest.mock("@/utils/notificationConfig", () => ({
-    notifyAppUpdateReady: jest.fn(() => Promise.resolve())
-}));
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Updates from "expo-updates";
-import { notifyAppUpdateReady } from "@/utils/notificationConfig";
 
 const updates = Updates as jest.Mocked<typeof Updates>;
-const notify = notifyAppUpdateReady as jest.Mock;
 
 // __DEV__ vaut true sous Jest : on simule une build publiée
 const g = global as unknown as { __DEV__: boolean };
@@ -82,23 +77,8 @@ describe("checkForAppUpdate", () => {
     });
 });
 
-describe("announceAppUpdate", () => {
-    it("notifies once per update", async () => {
-        await service.announceAppUpdate("v2");
-        await service.announceAppUpdate("v2");
-        expect(notify).toHaveBeenCalledTimes(1);
-        await service.announceAppUpdate("v3");
-        expect(notify).toHaveBeenCalledTimes(2);
-    });
-
-    it("never announces the version already running", async () => {
-        await service.announceAppUpdate("running");
-        expect(notify).not.toHaveBeenCalled();
-    });
-});
-
 describe("checkForAppUpdateInBackground", () => {
-    it("downloads then notifies", async () => {
+    it("downloads the update silently (applied at the next launch)", async () => {
         updates.checkForUpdateAsync.mockResolvedValue({
             isAvailable: true
         } as never);
@@ -107,6 +87,8 @@ describe("checkForAppUpdateInBackground", () => {
             manifest: { id: "v4" }
         } as never);
         await service.checkForAppUpdateInBackground();
-        expect(notify).toHaveBeenCalledTimes(1);
+        expect(updates.fetchUpdateAsync).toHaveBeenCalledTimes(1);
+        // Jamais de redémarrage imposé depuis la tâche de fond
+        expect(updates.reloadAsync).not.toHaveBeenCalled();
     });
 });
