@@ -23,7 +23,7 @@ import {
 import { mergePlanning, planningWeeksToSync } from "@/utils/planning";
 import { diffPlanning } from "@/utils/planningChanges";
 import {
-    getStudentProfile,
+    currentSchoolYear,
     profileFromRegistrations
 } from "@/utils/studentProfile";
 import { API_BASE_URL } from "@/utils/config";
@@ -110,7 +110,7 @@ export async function syncData(
         // Puis les notes
         await updateNotes();
 
-        // Photo et email du profil (au plus une fois par jour)
+        // Photo et civilité du profil (au plus une fois par jour)
         await updateProfileIfStale();
 
         // Nouvelles absences (au plus toutes les 30 minutes) : notification si besoin
@@ -227,52 +227,58 @@ export function refreshAbsenceReminders(): Promise<void> {
     );
 }
 
-// Photo et email WebAurion : rafraîchis au plus une fois par jour (pages lourdes)
+// Photo et civilité WebAurion : rafraîchies au plus une fois par jour (pages lourdes)
 const PROFILE_REFRESH_MS = 24 * 60 * 60 * 1000;
 
 export async function updateProfileIfStale() {
     const { session } = useSessionStore.getState();
     if (!session) return;
-    const { photo, promo, gender, updatedAt } = useProfileStore.getState();
-    // Civilité jamais cherchée (profil lu avant son ajout) : relecture immédiate
+    const { photo, promo, schoolYear, gender, updatedAt } =
+        useProfileStore.getState();
+    // Civilité jamais cherchée (profil lu avant son ajout) ou promo d'une
+    // année scolaire passée (ex. FISA4 en 2025-2026) : relecture immédiate
     if (
         photo &&
         promo !== undefined &&
         gender !== undefined &&
+        (!schoolYear || schoolYear === currentSchoolYear()) &&
         updatedAt &&
         Date.now() - updatedAt < PROFILE_REFRESH_MS
     ) {
         return;
     }
-    try {
-        const info = await session.fetchPersonalInfo();
-        // Promo et campus officiels : les inscriptions PROMOTION de l'année.
-        // La promo déduite du planning / des notes départage quand l'étudiant
-        // est inscrit dans plusieurs promotions (scolaire + apprentissage).
-        // La page des inscriptions peut être absente selon le compte :
-        // son échec ne doit pas faire perdre photo et email
-        const registrations = await session
-            .fetchRegistrations()
-            .catch(() => []);
-        const promoProfile = profileFromRegistrations(
-            registrations,
-            getStudentProfile(
-                usePlanningStore.getState().planning,
-                useNotesStore.getState().notes
-            )
-        );
-        useProfileStore.getState().setProfile({
-            ...info,
+    // Photo, civilité et promo sont lues indépendamment : l'échec d'une page ne
+    // doit ni faire perdre les autres informations, ni figer une ancienne promo
+    const info = await session.fetchPersonalInfo().catch((error) => {
+        console.warn("Failed to update personal info:", error);
+        return null;
+    });
+    // Promo et campus officiels : les inscriptions PROMOTION de l'année.
+    // Plusieurs promotions (scolaire + apprentissage) : le planning, puis les
+    // notes, départagent. La page peut être absente selon le compte.
+    const registrations = await session.fetchRegistrations().catch((error) => {
+        console.warn("Failed to update registrations:", error);
+        return null;
+    });
+    if (!info && !registrations) return;
+    const promoProfile = registrations
+        ? profileFromRegistrations(
+              registrations,
+              usePlanningStore.getState().planning,
+              useNotesStore.getState().notes
+          )
+        : null;
+    useProfileStore.getState().setProfile({
+        ...info,
+        ...(registrations && {
             // "" marque « cherché mais rien trouvé » pour ne pas
             // re-scraper la page à chaque synchronisation
             promo: promoProfile?.promo ?? "",
             campus: promoProfile?.campus,
-            schoolYear: promoProfile?.schoolYear
-        });
-    } catch (error) {
-        // Le profil est secondaire : on n'interrompt pas la synchronisation
-        console.warn("Failed to update profile:", error);
-    }
+            // Rien trouvé : l'année en cours évite une relecture à chaque synchro
+            schoolYear: promoProfile?.schoolYear ?? currentSchoolYear()
+        })
+    });
 }
 
 // Session expirée côté WebAurion (au bout d'un moment d'inactivité) : la session

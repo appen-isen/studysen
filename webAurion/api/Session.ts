@@ -5,10 +5,9 @@ import {
     getKeycloakError,
     getKeycloakLoginAction,
     getName,
-    getProfileEmail,
     getProfileGender,
     getProfilePhotoSrc,
-    getPromotionRegistrations,
+    getRegistrations,
     isInvalidCredentialsMessage,
     MENU_LABELS,
     isKeycloakLoginPage,
@@ -627,11 +626,10 @@ export class Session {
     }
 
     //Le mode démo permet de tester l'application avec des données fictives
-    // Photo et email de la page "Mes informations personnelles" (Mon compte).
+
     // Seules ces deux informations sont lues ; le reste de la fiche est ignoré.
     public fetchPersonalInfo(): Promise<{
         photo?: string;
-        email?: string;
         gender?: ProfileGender;
     }> {
         return this.exclusive(() => this.loadPersonalInfo());
@@ -639,7 +637,6 @@ export class Session {
 
     private async loadPersonalInfo(): Promise<{
         photo?: string;
-        email?: string;
         gender?: ProfileGender;
     }> {
         if (this.demo_mode || Platform.OS === "web") return {};
@@ -685,7 +682,6 @@ export class Session {
                 : undefined;
             return {
                 photo,
-                email: getProfileEmail(page) ?? undefined,
                 // "unknown" : cherchée mais absente (évite de relire la page pour rien)
                 gender: getProfileGender(page) ?? "unknown"
             };
@@ -772,8 +768,9 @@ export class Session {
         );
     }
 
-    // Inscriptions PROMOTION de l'année en cours (Scolarité) : source officielle
-    // de la promo et du campus de l'étudiant. [] si la page n'est pas accessible.
+    // Inscriptions de l'année en cours (Scolarité), avec leur type de groupe :
+    // les lignes PROMOTION sont la source officielle de la promo et du campus.
+    // [] si la page n'est pas accessible.
     public fetchRegistrations(): Promise<AurionRegistration[]> {
         return this.exclusive(() => this.loadRegistrations());
     }
@@ -785,7 +782,7 @@ export class Session {
                 "schooling",
                 MENU_LABELS.registrations
             );
-            return getPromotionRegistrations(page);
+            return getRegistrations(page);
         } finally {
             // La navigation a changé la page côté serveur : notes et planning repartent de zéro
             this.clearViewStateCache();
