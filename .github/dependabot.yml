@@ -16,6 +16,13 @@ updates:
       # Metro ne peut pas les bundler, les builds EAS échouent. Rester en
       # 1.0.0-rc.12 tant que le code n'importe pas une variante sans Node.
       - dependency-name: "cheerio"
+    groups:
+      # react et react-dom doivent avoir exactement la même version : sinon le
+      # rendu web (export de « eas update --platform all ») plante (React #527)
+      react:
+        patterns:
+          - "react"
+          - "react-dom"
 
   - package-ecosystem: "github-actions"
     directory: "/"
