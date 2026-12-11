@@ -7,7 +7,6 @@ import { radius } from "@/constants/tokens";
 import { useDockScroll } from "@/hooks/useDockScroll";
 import { useLoginId, useStudentInfo } from "@/hooks/useStudentInfo";
 import { useTheme } from "@/providers/ThemeProvider";
-import useProfileStore from "@/stores/profileStore";
 import useSettingsStore from "@/stores/settingsStore";
 import { useNotesStore } from "@/stores/webaurionStore";
 import {
@@ -31,7 +30,7 @@ const COVER = require("@/assets/images/profile-cover.png");
 const COVER_RATIO = 1400 / 350;
 const AVATAR_SIZE = 84;
 
-// Page Profil, sur le modèle du profil X : couverture, avatar, identité, chiffres.
+// Page Profil,: couverture, avatar, identité, chiffres.
 // Thème, déconnexion et réglages sont dans le panneau latéral (avatar de l'accueil).
 export default function ProfileScreen() {
     const router = useRouter();
@@ -42,8 +41,7 @@ export default function ProfileScreen() {
     const { username, promo, campus, schoolYear } = useStudentInfo();
     const loginId = useLoginId();
     const notes = useNotesStore((state) => state.notes);
-    // Email WebAurion (page "Mes informations personnelles")
-    const email = useProfileStore((state) => state.email);
+    
     const hidePhoto = useSettingsStore(
         (state) => state.settings.hideProfilePhoto
     );
@@ -158,7 +156,6 @@ export default function ProfileScreen() {
                         {schoolYear && (
                             <MetaItem icon="calendar" label={schoolYear} />
                         )}
-                        {email && <MetaItem icon="messages" label={email} />}
                     </View>
 
                     {/* Chiffres, comme Following / Followers ; l'icône

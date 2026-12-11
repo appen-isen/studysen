@@ -2,7 +2,7 @@ import { getSecureStoreItem } from "@/stores/secureStore";
 import useProfileStore from "@/stores/profileStore";
 import useSettingsStore from "@/stores/settingsStore";
 import { useNotesStore, usePlanningStore } from "@/stores/webaurionStore";
-import { getStudentProfile } from "@/utils/studentProfile";
+import { currentSchoolYear, getStudentProfile } from "@/utils/studentProfile";
 import { useEffect, useMemo, useState } from "react";
 
 // Identifiant ENT enregistré à la connexion (ex. "p_nom"), lu dans le stockage sécurisé
@@ -34,10 +34,15 @@ export function useStudentInfo() {
         () => getStudentProfile(planning, notes),
         [planning, notes]
     );
+    // Promo enregistrée une année scolaire passée (ex. FISA4 en 2025-2026) :
+    // ignorée en attendant la relecture des inscriptions
+    const scrapedIsCurrent =
+        !scrapedSchoolYear || scrapedSchoolYear === currentSchoolYear();
     return {
         username,
-        promo: scrapedPromo || profile?.promo,
+        promo: (scrapedIsCurrent && scrapedPromo) || profile?.promo,
         campus: scrapedCampus ?? profile?.campus ?? settingsCampus,
-        schoolYear: scrapedSchoolYear ?? profile?.schoolYear
+        schoolYear:
+            (scrapedIsCurrent && scrapedSchoolYear) || profile?.schoolYear
     };
 }

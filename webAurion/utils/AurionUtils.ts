@@ -75,32 +75,14 @@ export const SIDEBAR_SUBMENUS = {
 } as const;
 
 // --- Page "Mes informations personnelles" (TeacherPage.xhtml) ---
+// Seules la photo d'identité et la civilité sont lues. Les autres données de la
+// page (emails, téléphones, adresses, parents, date de naissance...) ne sont
+// jamais extraites ni enregistrées.
 
 // Adresse de la photo d'identité (contenu dynamique PrimeFaces, lié à la session)
 export function getProfilePhotoSrc(html: string): string | null {
     const src = load(html)('img[id$=":photo"]').attr("src");
     return src ? src.trim() : null;
-}
-
-// Email personnel : premier champ texte contenant un email après le libellé "Email"
-// (les emails des parents sont dans d'autres onglets, plus loin dans la page)
-export function getProfileEmail(html: string): string | null {
-    const parser = load(html);
-    let afterEmailLabel = false;
-    for (const el of parser(
-        "span.ev_libelle, span.composant-type-string"
-    ).toArray()) {
-        const node = parser(el);
-        const text = node.text().trim();
-        if (node.hasClass("ev_libelle")) {
-            if (/e-?mail|courriel/i.test(text)) afterEmailLabel = true;
-            continue;
-        }
-        if (afterEmailLabel && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text)) {
-            return text;
-        }
-    }
-    return null;
 }
 
 // Civilité (Monsieur / Madame) de la fiche personnelle, si WebAurion l'affiche :
@@ -127,15 +109,23 @@ export function getProfileGender(html: string): "male" | "female" | null {
 
 // --- Page "Mes inscriptions de l'année en cours" ---
 
-// Ligne d'inscription : groupe affiché ("FISA3N 2026-2027") et code ("CIPA3_NANTES")
+// Ligne d'inscription : groupe affiché ("FISA3N 2026-2027"), type de groupe
+// ("PROMOTION", "TD"...) et code ("CIPA3_NANTES").
+// Seules les lignes de type PROMOTION déterminent la promo de l'étudiant.
 export type AurionRegistration = {
     group: string;
+    type: string;
     code?: string;
 };
 
-// Lignes du tableau des inscriptions dont le type de groupe est PROMOTION
-// et le statut est INSCRIT (ou son équivalent anglais)
-export function getPromotionRegistrations(html: string): AurionRegistration[] {
+// Type de groupe PROMOTION (libellé identique en français et en anglais)
+export function isPromotionRegistration({ type }: AurionRegistration): boolean {
+    return /promotion/i.test(type);
+}
+
+// Lignes du tableau des inscriptions dont le statut est INSCRIT (ou son
+// équivalent anglais), quel que soit le type de groupe
+export function getRegistrations(html: string): AurionRegistration[] {
     const parser = load(html);
     const registrations: AurionRegistration[] = [];
     parser("tr[data-ri]").each((_, row) => {
@@ -162,15 +152,16 @@ export function getPromotionRegistrations(html: string): AurionRegistration[] {
             "";
         const type = record["Type de groupe"] ?? record["Group type"] ?? "";
         const code = record["Code"] ?? "";
-        if (
-            /promotion/i.test(type) &&
-            /inscrit|registered|enrolled/i.test(status) &&
-            group
-        ) {
-            registrations.push({ group, code });
+        if (/inscrit|registered|enrolled/i.test(status) && group) {
+            registrations.push({ group, type, code });
         }
     });
     return registrations;
+}
+
+// Inscriptions de type PROMOTION uniquement
+export function getPromotionRegistrations(html: string): AurionRegistration[] {
+    return getRegistrations(html).filter(isPromotionRegistration);
 }
 
 // --- Tableaux PrimeFaces génériques (reflow) ---
