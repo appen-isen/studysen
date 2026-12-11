@@ -4,6 +4,7 @@ import {
     NOTIFICATION_URL_KEY,
     notificationsModule as Notifications
 } from "@/utils/notificationConfig";
+import { skipReleaseNotesThisLaunch } from "@/services/releaseNotes";
 import useNotificationsInbox, {
     type InboxItem
 } from "@/stores/notificationsInboxStore";
@@ -80,6 +81,9 @@ export function useNotificationRouting() {
         // Démarrage à froid : la notification qui a ouvert l'app
         const last = Notifications.getLastNotificationResponse?.();
         if (last) {
+            // Ouverte pour une page précise : pas de fiche « Nouveautés » par-dessus
+            if (notificationUrl(last.notification))
+                skipReleaseNotesThisLaunch();
             // Après la redirection de démarrage (accueil ou connexion)
             open(last, 600);
             Notifications.clearLastNotificationResponse?.();

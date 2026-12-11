@@ -49,7 +49,8 @@ const SHEET: [AppIconName, string][] = [
     // Ajoutée pour la page Moi à l'international
     ["international", "International"],
     // Ajoutée pour le bouton de mise à jour du panneau latéral
-    ["update", "Mise à jour"]
+    ["update", "Mise à jour"],
+    ["news", "Nouveautés"]
 ];
 
 const initialState = useSettingsStore.getState();

@@ -21,6 +21,7 @@ import {
     Repeat2,
     Settings,
     Share2,
+    Sparkles,
     Sun,
     SunMoon,
     User,
@@ -55,7 +56,8 @@ export const APP_ICONS = {
     calendar: CalendarDays,
     unavailability: CalendarX,
     international: Plane,
-    update: Download
+    update: Download,
+    news: Sparkles
 } satisfies Record<string, LucideIcon>;
 
 export type AppIconName = keyof typeof APP_ICONS;
@@ -86,7 +88,8 @@ export const APP_ICON_LABELS: Record<AppIconName, string> = {
     calendar: "Année scolaire",
     unavailability: "Indisponibilités",
     international: "International",
-    update: "Mise à jour"
+    update: "Mise à jour",
+    news: "Nouveautés"
 };
 
 // Icônes dont la forme reste lisible une fois remplie (les autres restent au trait)

@@ -6,12 +6,14 @@ import { ColorPalette } from "@/constants/Colors";
 import useColors from "@/hooks/useColors";
 import { textStyle } from "@/constants/tokens";
 import { useMemo } from "react";
+import { currentAppVersion } from "@/services/releaseNotes";
 
 //La page « À propos », présentée en fiche bas de page floutée (route transparentModal)
 export default function Credits() {
     const router = useRouter();
     const colors = useColors();
     const styles = useMemo(() => createStyles(colors), [colors]);
+    const appVersion = currentAppVersion();
     return (
         <Sheet
             visible={true}
@@ -56,6 +58,10 @@ export default function Credits() {
                     <Text style={styles.bureauName}>Maxence ROY</Text>
                 </View>
             </View>
+            {/* Version installée */}
+            {!!appVersion && (
+                <Text style={styles.version}>Version {appVersion}</Text>
+            )}
         </Sheet>
     );
 }
@@ -105,5 +111,11 @@ const createStyles = (colors: ColorPalette) =>
             ...textStyle("body"),
             color: colors.foreground,
             marginTop: 4
+        },
+        version: {
+            ...textStyle("caption"),
+            color: colors.muted,
+            textAlign: "center",
+            marginTop: 24
         }
     });

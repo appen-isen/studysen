@@ -51,6 +51,8 @@ type Settings = {
     accentColor: AccentColor;
     // Onglet Profil dans la barre de navigation (sinon dans le panneau latéral)
     profileInDock: boolean;
+    // Fiche « Nouveautés » au premier lancement après une mise à jour
+    showReleaseNotes: boolean;
 };
 
 // Thème par défaut d'une nouvelle installation : clair.
@@ -86,7 +88,8 @@ function getDefaultSettings(): Settings {
         theme: "light",
         themeVersion: THEME_VERSION,
         accentColor: "neutral",
-        profileInDock: true
+        profileInDock: true,
+        showReleaseNotes: true
     };
 }
 
