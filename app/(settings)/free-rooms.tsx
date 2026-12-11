@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { RefreshControl, View } from "react-native";
 import { Page, PageHeader } from "@/components/Page";
 import { DateTimeField } from "@/components/DateTimeField";
@@ -33,61 +33,52 @@ export default function FreeRooms() {
     const session = useSessionStore((state) => state.session);
     const [campus, setCampus] = useState<RoomCampus>("Nantes");
     const [slot, setSlot] = useState(() => currentSlot());
-    const [occupancy, setOccupancy] = useState<{
-        day: string;
-        campus: RoomCampus;
-        data: RoomOccupancy;
+    // Nouvelle lecture demandée (réessayer, tirer pour rafraîchir)
+    const [reloads, setReloads] = useState(0);
+    // Résultat de la dernière lecture, identifié par ce qu'il concerne
+    const [result, setResult] = useState<{
+        key: string;
+        data?: RoomOccupancy;
+        error?: LoadError;
     } | null>(null);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<LoadError | null>(null);
-    // Ignore les réponses d'une requête dépassée (changement de jour rapide)
-    const requestId = useRef(0);
 
     const sameDay = dayKey(slot.from) === dayKey(slot.to);
     const validSlot = sameDay && slot.to > slot.from;
     const day = dayKey(slot.from);
+    // Les données sont celles d'une journée d'un campus : on ne recharge que si l'un des deux change
+    const key = `${campus}|${day}|${reloads}`;
+    const loading = result?.key !== key;
+    const error = !loading ? result?.error : undefined;
 
-    const load = useCallback(
-        async (date: Date) => {
-            const id = ++requestId.current;
-            setLoading(true);
-            setError(null);
-            try {
-                const data = await getRoomOccupancySource(
-                    session
-                ).fetchOccupancy(date, campus);
-                if (id !== requestId.current) return;
-                setOccupancy({ day: dayKey(date), campus, data });
-            } catch (e) {
-                if (id !== requestId.current) return;
-                setOccupancy(null);
-                setError(
-                    e instanceof RoomSourceUnavailableError
-                        ? "unavailable"
-                        : "failed"
-                );
-            } finally {
-                if (id === requestId.current) setLoading(false);
-            }
-        },
-        [session, campus]
-    );
-
-    // Les données sont celles d'une journée : on ne recharge que si le jour change
     useEffect(() => {
-        void load(slot.from);
+        let cancelled = false;
+        getRoomOccupancySource(session)
+            .fetchOccupancy(slot.from, campus)
+            .then((data) => !cancelled && setResult({ key, data }))
+            .catch((e) => {
+                if (cancelled) return;
+                setResult({
+                    key,
+                    error:
+                        e instanceof RoomSourceUnavailableError
+                            ? "unavailable"
+                            : "failed"
+                });
+            });
+        return () => {
+            cancelled = true;
+        };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [day, load]);
+    }, [key, session]);
+
+    const reload = () => setReloads((count) => count + 1);
 
     const rooms = useMemo(
         () =>
-            occupancy &&
-            occupancy.day === day &&
-            occupancy.campus === campus &&
-            validSlot
-                ? computeFreeRooms(occupancy.data, slot.from, slot.to)
+            result?.key === key && result.data && validSlot
+                ? computeFreeRooms(result.data, slot.from, slot.to)
                 : [],
-        [occupancy, day, campus, validSlot, slot]
+        [result, key, validSlot, slot]
     );
 
     const setFrom = (from: Date) =>
@@ -112,7 +103,7 @@ export default function FreeRooms() {
             refreshControl={
                 <RefreshControl
                     refreshing={false}
-                    onRefresh={() => void load(slot.from)}
+                    onRefresh={reload}
                     colors={[colors.primary]}
                     tintColor={colors.primary}
                 />
@@ -171,8 +162,8 @@ export default function FreeRooms() {
                     </View>
                 ) : error === "unavailable" ? (
                     <Text tone="muted">
-                        L'occupation des salles n'est pas encore disponible pour
-                        votre compte.
+                        Connectez-vous à WebAurion pour consulter les salles
+                        libres.
                     </Text>
                 ) : error ? (
                     <View className="items-start gap-3">
@@ -180,10 +171,7 @@ export default function FreeRooms() {
                             Impossible de récupérer les salles. Vérifiez votre
                             connexion puis réessayez.
                         </Text>
-                        <Button
-                            variant="outline"
-                            onPress={() => void load(slot.from)}
-                        >
+                        <Button variant="outline" onPress={reload}>
                             <Text>Réessayer</Text>
                         </Button>
                     </View>
