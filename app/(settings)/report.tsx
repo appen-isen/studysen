@@ -18,7 +18,12 @@ import { Input } from "@/components/Inputs";
 import { MaterialIcons } from "@expo/vector-icons";
 import { Sheet } from "@/components/Sheet";
 import { ErrorModal, SuccessModal } from "@/components/Modals";
-import useSettingsStore from "@/stores/settingsStore";
+import { useStudentInfo } from "@/hooks/useStudentInfo";
+import {
+    buildReportIssue,
+    currentAppVersion,
+    TITLE_MAX_LENGTH
+} from "@/utils/reportIssue";
 import * as ImagePicker from "expo-image-picker";
 import * as Device from "expo-device";
 import { API_BASE_URL } from "@/utils/config";
@@ -35,18 +40,25 @@ const MAX_IMAGES = 5;
 
 //La page de signalement d'un problème
 export default function Report() {
-    const { settings } = useSettingsStore();
+    // Promo seulement : le nom de l'étudiant n'est jamais envoyé
+    const { promo } = useStudentInfo();
+    const appVersion = currentAppVersion();
     const colors = useColors();
     const styles = useMemo(() => createStyles(colors), [colors]);
     const [isSuggestion, setIsSuggestion] = useState<boolean>(false);
+    const [title, setTitle] = useState<string>("");
     const [description, setDescription] = useState<string>("");
+    // Champs obligatoires restés vides au dernier envoi (erreur sous le champ)
+    const [missing, setMissing] = useState<{
+        title: boolean;
+        description: boolean;
+    }>({ title: false, description: false });
     const [reproductionSteps, setReproductionSteps] = useState<string>("");
     const [additionnalData, setAdditionnalData] = useState<boolean>(true);
     const [images, setImages] = useState<string[]>([]);
     // Index de l'image affichée en grand (null = visionneuse fermée)
     const [previewIndex, setPreviewIndex] = useState<number | null>(null);
     const [isLoading, setLoading] = useState<boolean>(false);
-    const [username, setUsername] = useState<string>("");
 
     //Modals
     const [infoVisible, setInfoVisible] = useState<boolean>(false);
@@ -122,48 +134,25 @@ export default function Report() {
         if (isLoading) return; // Si déjà en cours de chargement, on ne fait rien
         setLoading(true);
         try {
-            //On vérifie si le champ de description est rempli
-            if (!description) {
-                setErrorMessage("Veuillez remplir le champ de description.");
-                setErrorVisible(true);
-                return;
-            }
-            //On récupère le nom de l'utilisateur
-            const usernameValue = username || settings.username || "Anonyme";
+            // Titre et description obligatoires : erreur sous chaque champ vide
+            const nextMissing = {
+                title: !title.trim(),
+                description: !description.trim()
+            };
+            setMissing(nextMissing);
+            if (nextMissing.title || nextMissing.description) return;
 
-            // Infos de l'issue
-            const title = `${
-                isSuggestion ? "Suggestion" : "Problème"
-            } de ${usernameValue}`;
-
-            // Cas d'un problème
-            let bodyContent = `
-**Description du problème :**
-${description}
-
-**Étapes pour reproduire le comportement :**
-${reproductionSteps}
-
-${
-    additionnalData
-        ? `**Informations sur l'appareil :**
-${Device.manufacturer}: ${Device.modelName} (${Device.osName} ${Device.osVersion})
-
-`
-        : ""
-}
-**Nom de l'utilisateur :**
-${usernameValue}`;
-            // Cas d'une suggestion
-            if (isSuggestion) {
-                bodyContent = `
-**Vos suggestions ou messages :**
-${description}
-
-**Nom de l'utilisateur :**
-${usernameValue}
-        `;
-            }
+            const issue = buildReportIssue({
+                isSuggestion,
+                title,
+                description,
+                reproductionSteps,
+                promo,
+                appVersion,
+                device: additionnalData
+                    ? `${Device.manufacturer}: ${Device.modelName} (${Device.osName} ${Device.osVersion})`
+                    : null
+            });
 
             // Créer l'issue sur GitHub
 
@@ -173,8 +162,8 @@ ${usernameValue}
                     "Content-Type": "application/json"
                 },
                 body: JSON.stringify({
-                    title,
-                    body: bodyContent,
+                    title: issue.title,
+                    body: issue.body,
                     // `image` conservé pour la compatibilité du backend,
                     // `images` ajouté pour les captures multiples
                     image: images[0] ?? "",
@@ -195,6 +184,7 @@ ${usernameValue}
             setSuccessVisible(true);
             console.log("Issue envoyée:", data);
             //On réinitialise les champs
+            setTitle("");
             setDescription("");
             setReproductionSteps("");
             setImages([]);
@@ -222,14 +212,6 @@ ${usernameValue}
                 title="Signaler un problème"
                 returnTo="Profil"
             ></PageHeader>
-            <View style={styles.responsiveContainer}>
-                <Text style={styles.paragraph}>
-                    Décrivez le problème rencontré ou la suggestion à apporter à
-                    l&apos;application
-                    <Bold> Studysen.</Bold>
-                </Text>
-            </View>
-
             {/* Type de signalement : problème (défaut) ou suggestion */}
             <View style={styles.switchRow}>
                 <Text style={styles.subtitle}>C&apos;est une suggestion</Text>
@@ -240,6 +222,34 @@ ${usernameValue}
                 />
             </View>
             <View>
+                <Text style={styles.subtitle}>Titre</Text>
+                <Input
+                    textInputStyle={[styles.input, styles.titleInput]}
+                    placeholder={
+                        isSuggestion
+                            ? "Ex. : Ajouter un mode hors ligne…"
+                            : "Ex. : Le planning reste vide…"
+                    }
+                    value={title}
+                    onChangeText={(value) => {
+                        setTitle(value);
+                        if (missing.title && value.trim())
+                            setMissing((m) => ({ ...m, title: false }));
+                    }}
+                    maxLength={TITLE_MAX_LENGTH}
+                    numberOfLines={1}
+                    multiline={false}
+                    accessibilityLabel="Titre"
+                    aria-invalid={missing.title}
+                />
+                {missing.title && (
+                    <Text style={styles.fieldError} accessibilityRole="alert">
+                        Donnez un titre à votre{" "}
+                        {isSuggestion ? "suggestion" : "problème"}.
+                    </Text>
+                )}
+            </View>
+            <View>
                 <Text style={styles.subtitle}>
                     Votre {isSuggestion ? "suggestion" : "problème"}
                 </Text>
@@ -247,10 +257,22 @@ ${usernameValue}
                     textInputStyle={styles.input}
                     placeholder="Décrivez votre problème ou suggestion ici."
                     value={description}
-                    onChangeText={setDescription}
+                    onChangeText={(value) => {
+                        setDescription(value);
+                        if (missing.description && value.trim())
+                            setMissing((m) => ({ ...m, description: false }));
+                    }}
                     numberOfLines={5}
                     multiline
+                    accessibilityLabel={`Votre ${isSuggestion ? "suggestion" : "problème"}`}
+                    aria-invalid={missing.description}
                 />
+                {missing.description && (
+                    <Text style={styles.fieldError} accessibilityRole="alert">
+                        Décrivez votre{" "}
+                        {isSuggestion ? "suggestion" : "problème"}.
+                    </Text>
+                )}
             </View>
             {/* Si problème, on affiche le champ pour les étapes de reproduction */}
             {!isSuggestion && (
@@ -314,7 +336,7 @@ ${usernameValue}
                             <Text>
                                 {images.length > 0
                                     ? "Ajouter une autre capture"
-                                    : "Ajouter une capture d'écran"}
+                                    : "Ajouter une capture"}
                             </Text>
                         </AnimatedPressable>
                     )}
@@ -340,46 +362,24 @@ ${usernameValue}
                     </AnimatedPressable>
                 </View>
 
-                {/* Si settings.username est vide, on rajoute un champs pour que l'utilisateur puisse entrer son nom avec un message expliquant que c’est pour nous faciliter la vie pour les contacter afin de reproduire le bug plus facilement*/}
-                {!settings.username && (
-                    <>
-                        <Text style={styles.paragraph}>
-                            <Bold>Important :</Bold> Votre nom et prénom
-                            n&apos;a pas pu être récupéré depuis les paramètres.
-                            Veuillez le renseigner ci-dessous pour nous aider à
-                            vous contacter si besoin.
-                        </Text>
-                        <Input
-                            textInputStyle={[styles.input, styles.nameInput]}
-                            placeholder="Votre nom et prénom"
-                            value={username}
-                            onChangeText={setUsername}
-                            numberOfLines={1}
-                            multiline={false}
-                        />
-                    </>
-                )}
-
+                {/* Envoyé avec chaque signalement : jamais le nom */}
                 <Text style={styles.paragraph}>
-                    Pour <Bold>mieux identifier</Bold> le problème, lors de
-                    l&apos;envoi du formulaire, Studysen
-                    <Bold> peut</Bold> collecter des
-                    <Bold> données supplémentaires.</Bold>
+                    Joint : promo{promo ? ` ${promo}` : ""}, version
+                    {appVersion ? ` ${appVersion}` : ""}. Jamais votre nom.
                 </Text>
                 <Pressable
                     style={styles.checkboxRow}
                     onPress={() => setAdditionnalData(!additionnalData)}
                     accessibilityRole="checkbox"
                     accessibilityState={{ checked: additionnalData }}
-                    accessibilityLabel="J'accepte que des données supplémentaires soient récoltées"
+                    accessibilityLabel="Joindre le modèle de mon téléphone"
                 >
                     <Checkbox
                         checked={additionnalData}
                         onCheckedChange={setAdditionnalData}
                     />
                     <Text style={styles.checkboxLabel}>
-                        J&apos;accepte que des données supplémentaires soient
-                        récoltées.
+                        Joindre le modèle de mon téléphone
                     </Text>
                 </Pressable>
             </View>
@@ -442,14 +442,15 @@ ${usernameValue}
                     Quelles données sont collectées
                 </Text>
                 <Text style={styles.paragraph}>
-                    Lors de l’envoi du formulaire sont collectées : des
-                    informations liées à la <Bold>version</Bold> de
-                    l’application, la <Bold>taille de l’écran</Bold>, la
-                    <Bold> marque/type</Bold> d’appareil.
+                    Chaque signalement indique votre <Bold>promo</Bold> et la
+                    <Bold> version</Bold> de Studysen. Votre nom n’est jamais
+                    envoyé : le signalement devient une issue publique sur
+                    GitHub.
                 </Text>
                 <Text style={styles.paragraph}>
-                    Envoyer ces données est <Bold>facultatif</Bold> et
-                    <Bold> anonyme</Bold>.
+                    Si vous l’acceptez, la <Bold>marque</Bold>, le
+                    <Bold> modèle</Bold> et la version du système de votre
+                    appareil sont ajoutés. C’est <Bold>facultatif</Bold>.
                 </Text>
                 <Text style={styles.infoTitle}>
                     Pourquoi sont-elles collectées
@@ -521,8 +522,13 @@ const createStyles = (colors: ColorPalette) =>
             fontSize: 16,
             height: 100
         },
-        nameInput: {
+        titleInput: {
             height: 50
+        },
+        fieldError: {
+            ...textStyle("bodySmall"),
+            color: colors.error,
+            marginTop: 6
         },
         //Boutons
         // Ligne switch : libellé à gauche, interrupteur à droite
