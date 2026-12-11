@@ -220,7 +220,7 @@ export function ListEvent(props: {
                 ) : (
                     !!props.event.className &&
                     props.event.className !== "COURS" && (
-                        <Text style={[styles.tag, styles.tagBlack]}>
+                        <Text style={[styles.tag, styles.tagPrimary]}>
                             {props.event.className.toUpperCase()}
                         </Text>
                     )
@@ -343,6 +343,10 @@ const createStyles = (colors: ColorPalette) =>
             color: colors.foreground
         },
         tagBlack: {
+            backgroundColor: colors.contrast,
+            color: colors.white
+        },
+        tagPrimary: {
             backgroundColor: colors.primary,
             color: colors.primaryForeground
         },

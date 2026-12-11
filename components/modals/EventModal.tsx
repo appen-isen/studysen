@@ -5,6 +5,7 @@ import { Skeleton } from "../ui/skeleton";
 import { ColorPalette } from "@/constants/Colors";
 import useColors from "@/hooks/useColors";
 import { textStyle } from "@/constants/tokens";
+import { formatFullDate } from "@/utils/date";
 
 import { Sheet } from "../Sheet";
 import { MaterialIcons } from "@expo/vector-icons";
@@ -83,8 +84,33 @@ export default function EventModal(props: EventModalProps) {
                         size={14}
                     />
                 </View>
-                <Text style={popupStyles.headerTitle} numberOfLines={2}>
-                    {getPlanningEventLabel(event)}
+                <View style={popupStyles.headerContent}>
+                    <Text style={popupStyles.headerTitle} numberOfLines={2}>
+                        {getPlanningEventLabel(event)}
+                    </Text>
+                    {event.className !== "" && (
+                        <Text style={popupStyles.headerSubtitle}>
+                            {event.className}
+                        </Text>
+                    )}
+                </View>
+            </View>
+            <View style={popupStyles.fieldBox}>
+                <Text style={popupStyles.fieldTitle}>Date de début</Text>
+                <Text style={[popupStyles.fieldTag, popupStyles.fieldTagLight]}>
+                    {formatFullDate(new Date(event.start))}
+                </Text>
+            </View>
+            <View style={popupStyles.fieldBox}>
+                <Text style={popupStyles.fieldTitle}>Date de fin</Text>
+                <Text style={[popupStyles.fieldTag, popupStyles.fieldTagLight]}>
+                    {formatFullDate(new Date(event.end))}
+                </Text>
+            </View>
+            <View style={popupStyles.fieldBox}>
+                <Text style={popupStyles.fieldTitle}>Salle</Text>
+                <Text style={[popupStyles.fieldTag, popupStyles.fieldTagRoom]}>
+                    {event.room || "?"}
                 </Text>
             </View>
             {/* Description du cours ; explicitement indiquée si absente */}
@@ -102,6 +128,12 @@ export default function EventModal(props: EventModalProps) {
                             : "Aucune description pour ce cours"}
                     </Text>
                 )}
+            </View>
+            <View>
+                <Text style={popupStyles.fieldTitle}>Assuré par</Text>
+                <Text style={popupStyles.fieldValue}>
+                    {event.instructors || "—"}
+                </Text>
             </View>
             <View>
                 <Text style={popupStyles.fieldTitle}>Pour les groupes</Text>
@@ -140,9 +172,15 @@ const createPopupStyles = (colors: ColorPalette) =>
             justifyContent: "center",
             alignItems: "center"
         },
-        headerTitle: {
-            ...textStyle("title"),
+        headerContent: {
             flex: 1
+        },
+        headerTitle: {
+            ...textStyle("title")
+        },
+        headerSubtitle: {
+            ...textStyle("caption"),
+            color: colors.muted
         },
         fieldTitle: {
             ...textStyle("caption"),
@@ -150,6 +188,23 @@ const createPopupStyles = (colors: ColorPalette) =>
         },
         fieldValue: {
             ...textStyle("body")
+        },
+        fieldBox: {
+            gap: 4,
+            alignItems: "flex-start"
+        },
+        fieldTag: {
+            ...textStyle("label"),
+            paddingVertical: 5,
+            paddingHorizontal: 10,
+            borderRadius: 5
+        },
+        fieldTagLight: {
+            backgroundColor: colors.surface
+        },
+        fieldTagRoom: {
+            backgroundColor: colors.contrast,
+            color: colors.white
         },
         meetingButton: {
             marginTop: 12,

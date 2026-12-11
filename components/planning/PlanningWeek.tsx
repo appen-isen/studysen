@@ -16,7 +16,11 @@ import {
 } from "@/utils/date";
 import { AnimatedPressable } from "../Buttons";
 import { getSubjectColor } from "@/utils/colors";
-import { getResponsiveMaxWidth } from "@/utils/responsive";
+import {
+    fitFontSize,
+    getResponsiveMaxWidth,
+    getResponsivePadding
+} from "@/utils/responsive";
 import { getCardStyle } from "@/constants/Styles";
 import { useMemo, useState } from "react";
 
@@ -27,6 +31,11 @@ const MIN_EVENT_HEIGHT = 28;
 // Espacement horizontal entre deux événements superposés
 const COLUMN_GAP = 8;
 const HOUR_IN_MS = 1000 * 60 * 60;
+// Colonne des heures
+const HOURS_WIDTH = getResponsivePadding() - 2;
+// Marge intérieure et espacement horizontal dans un événement
+const EVENT_PADDING = 2;
+const TAG_GAP = 2;
 
 type EventLayout = {
     top: number;
@@ -187,6 +196,8 @@ export default function PlanningWeek(props: {
                 {HOURS.map((hour) => (
                     <Text
                         key={hour}
+                        allowFontScaling={false}
+                        numberOfLines={1}
                         style={[
                             calendarStyles.hourLabel,
                             { height: PIXEL_PER_HOUR }
@@ -235,6 +246,27 @@ export function WeekEvent(props: {
     const durationInHours = props.layout.durationInHours;
     const isVeryShort = durationInHours <= 0.5;
 
+    // Cours d'une heure ou moins : espacement réduit pour ne pas rogner les horaires
+    const isShort = durationInHours <= 1;
+
+    // Largeur de l'événement sans ses bordures de 1
+    const innerWidth = props.layout.width - 2;
+    // Légère réduction des matières longues
+    const label = getPlanningEventLabel(props.event, false);
+    const labelFontSize = fitFontSize(
+        label,
+        innerWidth,
+        7.5,
+        isVeryShort ? 9 : 10
+    );
+    // Les deux horaires se partagent la largeur et doivent toujours être entiers
+    const timeFontSize = fitFontSize(
+        startHour,
+        (innerWidth - EVENT_PADDING * 2 - TAG_GAP) / 2,
+        7,
+        10
+    );
+
     // Si l'événement est vide alors on affiche une case vide
     if (props.event.id === "blank") {
         return (
@@ -266,6 +298,7 @@ export function WeekEvent(props: {
             <View
                 style={[
                     eventStyles.content,
+                    isShort && { gap: 2 },
                     // Mode compact: seulement le texte pour les très courts événements
                     isVeryShort && {
                         paddingVertical: 0,
@@ -288,26 +321,34 @@ export function WeekEvent(props: {
                     />
                 )}
                 <Text
-                    style={[
-                        eventStyles.subject,
-                        isVeryShort && { fontSize: 9, paddingHorizontal: 2 }
-                    ]}
+                    style={[eventStyles.subject, { fontSize: labelFontSize }]}
+                    allowFontScaling={false}
                     numberOfLines={1}
                 >
-                    {getPlanningEventLabel(props.event, false)}
+                    {label}
                 </Text>
 
                 {/* On affiche l'heure de début et de fin de l'événement si la durée est supérieure à 45 minutes */}
                 {durationInHours > 0.75 && (
                     <View style={eventStyles.tags}>
                         <Text
-                            style={[eventStyles.tag, eventStyles.tagLight]}
+                            style={[
+                                eventStyles.tag,
+                                eventStyles.tagLight,
+                                { fontSize: timeFontSize }
+                            ]}
+                            allowFontScaling={false}
                             numberOfLines={1}
                         >
                             {startHour}
                         </Text>
                         <Text
-                            style={[eventStyles.tag, eventStyles.tagLight]}
+                            style={[
+                                eventStyles.tag,
+                                eventStyles.tagLight,
+                                { fontSize: timeFontSize }
+                            ]}
+                            allowFontScaling={false}
                             numberOfLines={1}
                         >
                             {endHour}
@@ -350,7 +391,8 @@ const createCalendarStyles = (colors: ColorPalette) =>
         },
         hoursBox: {
             position: "absolute",
-            transform: [{ translateX: "-105%" }],
+            left: -HOURS_WIDTH,
+            width: HOURS_WIDTH,
             alignItems: "center",
             justifyContent: "space-between"
         },
@@ -361,8 +403,9 @@ const createCalendarStyles = (colors: ColorPalette) =>
             width: "100%",
             boxSizing: "border-box",
             paddingTop: 5,
-            fontSize: 15,
-            fontWeight: 400
+            fontSize: 13,
+            fontWeight: 400,
+            textAlign: "center"
         }
     });
 
@@ -382,7 +425,6 @@ const createEventStyles = (colors: ColorPalette) =>
             width: "100%",
             alignItems: "center",
             paddingVertical: 10,
-            paddingHorizontal: 4,
             gap: 5
         },
         colorBar: {
@@ -392,14 +434,15 @@ const createEventStyles = (colors: ColorPalette) =>
             borderRadius: 999
         },
         subject: {
-            fontSize: 10,
             fontWeight: "bold",
             textAlign: "center"
         },
         tags: {
+            width: "100%",
+            paddingHorizontal: EVENT_PADDING,
             flexDirection: "row",
             alignItems: "center",
-            gap: 2
+            gap: TAG_GAP
         },
         tag: {
             fontSize: 10,
@@ -411,8 +454,8 @@ const createEventStyles = (colors: ColorPalette) =>
             backgroundColor: colors.surface
         },
         tagBlack: {
-            backgroundColor: colors.primary,
-            color: colors.primaryForeground
+            backgroundColor: colors.contrast,
+            color: colors.white
         },
         blankEvent: {
             width: "100%",
