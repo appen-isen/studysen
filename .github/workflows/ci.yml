@@ -64,6 +64,8 @@ jobs:
   # Bundle Metro, comme l'étape « export:embed » des builds EAS. Jest tourne
   # sous Node et ne voit pas les imports que React Native ne sait pas résoudre
   # (ex. cheerio 1.x → node:stream, qui cassait les builds de la 1.9.0).
+  # Web aussi : « eas update --platform all » (ota.yml) exporte le web, dont le
+  # rendu statique plante si react et react-dom n'ont pas la même version.
   bundle:
     name: Bundle ${{ matrix.platform }}
     needs: changes
@@ -72,7 +74,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [android, ios]
+        platform: [android, ios, web]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
