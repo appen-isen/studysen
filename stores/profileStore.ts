@@ -7,12 +7,12 @@ import {
 import { Campus } from "@/utils/studentProfile";
 import type { ProfileGender } from "@/utils/avatar";
 
-// Photo et email WebAurion ("Mes informations personnelles"), promo et campus
-// officiels ("Mes inscriptions de l'année en cours").
+// Photo et civilité WebAurion ("Mes informations personnelles"), promo et campus
+// officiels ("Mes inscriptions de l'année en cours"). Aucun email, téléphone,
+// adresse ni information sur les parents n'est lu ou gardé.
 // Seules ces informations sont gardées sur le téléphone ; effacées à la déconnexion.
 type StoredProfile = {
     photo?: string; // data URI (image téléchargée avec la session)
-    email?: string;
     promo?: string; // "" = cherché mais non trouvé (évite de re-scraper à chaque synchro)
     campus?: Campus;
     schoolYear?: string;
@@ -29,11 +29,10 @@ type ProfileState = StoredProfile & {
 const STORAGE_KEY = "profile";
 
 const useProfileStore = create<ProfileState>()((set, get) => ({
-    setProfile: ({ photo, email, promo, campus, schoolYear, gender }) => {
+    setProfile: ({ photo, promo, campus, schoolYear, gender }) => {
         // On garde l'ancienne valeur si une information n'a pas pu être lue
         const next: StoredProfile = {
             photo: photo ?? get().photo,
-            email: email ?? get().email,
             promo: promo ?? get().promo,
             campus: campus ?? get().campus,
             schoolYear: schoolYear ?? get().schoolYear,
@@ -46,7 +45,6 @@ const useProfileStore = create<ProfileState>()((set, get) => ({
     clearProfile: () => {
         set({
             photo: undefined,
-            email: undefined,
             promo: undefined,
             campus: undefined,
             schoolYear: undefined,
@@ -60,14 +58,13 @@ const useProfileStore = create<ProfileState>()((set, get) => ({
 export async function initializeProfileStore() {
     const stored = await loadStateFromStorage(STORAGE_KEY);
     if (stored && typeof stored === "object" && !Array.isArray(stored)) {
-        const { photo, email, promo, campus, schoolYear, gender, updatedAt } =
+        const { photo, promo, campus, schoolYear, gender, updatedAt } =
             stored as StoredProfile;
         useProfileStore.setState({
             photo:
                 typeof photo === "string" && photo.startsWith("data:image/")
                     ? photo
                     : undefined,
-            email: typeof email === "string" ? email : undefined,
             promo: typeof promo === "string" ? promo : undefined,
             campus: typeof campus === "string" ? (campus as Campus) : undefined,
             schoolYear: typeof schoolYear === "string" ? schoolYear : undefined,
@@ -77,6 +74,14 @@ export async function initializeProfileStore() {
                     : undefined,
             updatedAt: typeof updatedAt === "number" ? updatedAt : undefined
         });
+        // Email personnel enregistré par une ancienne version : effacé du téléphone
+        if ("email" in stored) {
+            const { email: _email, ...rest } = stored as Record<
+                string,
+                unknown
+            >;
+            saveStateToStorage(STORAGE_KEY, rest);
+        }
     }
 }
 

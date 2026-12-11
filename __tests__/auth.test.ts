@@ -31,7 +31,7 @@ it("logout clears every piece of user data (same steps as the old Profile screen
     const logoutSso = jest.fn(async () => {});
     useSessionStore.setState({ session: { logoutSso } as never });
     usePostsStore.setState({ lastSeenPostId: 12 });
-    useProfileStore.setState({ photo: "data:image/jpeg;base64,AAAA", email: "camille.martin@exemple.fr" });
+    useProfileStore.setState({ photo: "data:image/jpeg;base64,AAAA", promo: "CIR1" });
 
     logout();
 
@@ -41,9 +41,9 @@ it("logout clears every piece of user data (same steps as the old Profile screen
     expect(usePlanningStore.getState().planning).toEqual([]);
     expect(useNotesStore.getState().notes).toEqual([]);
     expect(usePostsStore.getState().lastSeenPostId).toBeNull();
-    // Photo et email WebAurion effacés
+    // Photo et promo WebAurion effacées
     expect(useProfileStore.getState().photo).toBeUndefined();
-    expect(useProfileStore.getState().email).toBeUndefined();
+    expect(useProfileStore.getState().promo).toBeUndefined();
     expect(mockRemove).toHaveBeenCalledWith("username");
     expect(mockRemove).toHaveBeenCalledWith("password");
     expect(mockUnregister).toHaveBeenCalledTimes(1);
