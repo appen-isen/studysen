@@ -1,7 +1,6 @@
 import { bytesToBase64 } from "@/utils/base64";
 import Session from "@/webAurion/api/Session";
 import {
-    getProfileEmail,
     getProfilePhotoSrc,
     getSidebarMenuId,
     MENU_LABELS
@@ -63,10 +62,6 @@ const calls = () => mockFetch.mock.calls as [string, Init][];
 beforeEach(() => mockFetch.mockReset());
 
 describe("personal information page", () => {
-    it("reads the personal email, not a parent's", () => {
-        expect(getProfileEmail(personalInfoPage)).toBe("camille.martin@exemple.fr");
-        expect(getProfileEmail("<html></html>")).toBeNull();
-    });
 
     it("reads the photo address", () => {
         expect(getProfilePhotoSrc(personalInfoPage)).toBe(PHOTO_SRC);
@@ -100,7 +95,10 @@ describe("Session.fetchPersonalInfo", () => {
         mockNavigation();
         const info = await new Session().fetchPersonalInfo();
 
-        expect(info.email).toBe("camille.martin@exemple.fr");
+        // Seules la photo et la civilité sortent de la page : ni email
+        // (personnel ou des parents), ni téléphone, adresse ou date de naissance
+        expect(Object.keys(info).sort()).toEqual(["gender", "photo"]);
+        expect(JSON.stringify(info)).not.toContain("@");
         expect(info.photo).toBe(`data:image/jpeg;base64,${Buffer.from(PHOTO_BYTES).toString("base64")}`);
 
         // Rubrique "Mon compte" (291850) puis sous-menu trouvé par son libellé
@@ -115,7 +113,7 @@ describe("Session.fetchPersonalInfo", () => {
         mockNavigation(response("<html>login</html>", { type: "text/html" }));
         const info = await new Session().fetchPersonalInfo();
         expect(info.photo).toBeUndefined();
-        expect(info.email).toBe("camille.martin@exemple.fr");
+        expect(info).not.toHaveProperty("email");
     });
 
     it("does nothing for the demo account", async () => {
@@ -137,7 +135,7 @@ describe("Session.fetchPersonalInfo", () => {
             .mockResolvedValueOnce(response(PHOTO_BYTES, { type: "image/jpeg" }));
         const info = await new Session().fetchPersonalInfo();
         expect(new URLSearchParams(calls()[2][1].body).get("form:sidebar_menuid")).toBe("0_0");
-        expect(info.email).toBe("camille.martin@exemple.fr");
+        expect(info).not.toHaveProperty("email");
     });
 
     it("fails clearly, listing the menus received, when My account is empty", async () => {

@@ -46,7 +46,7 @@ const initialSettings = useSettingsStore.getState();
 beforeEach(() => {
     useSettingsStore.setState({ ...initialSettings, isLoaded: true }, true);
     usePlanningStore.setState({ planning: [] });
-    useProfileStore.setState({ photo: undefined, email: undefined, updatedAt: undefined });
+    useProfileStore.setState({ photo: undefined, updatedAt: undefined });
     jest.clearAllMocks();
 });
 
@@ -121,18 +121,17 @@ describe("Profile page", () => {
         expect(mockRouter.back).toHaveBeenCalledTimes(1);
     });
 
-    it("shows the WebAurion photo and email once synchronised", async () => {
+    it("shows the WebAurion photo once synchronised, never an email", async () => {
         await renderProfile();
         expect(screen.queryByLabelText("Photo de profil")).toBeNull();
 
         await act(() =>
             useProfileStore.setState({
-                photo: "data:image/jpeg;base64,/9j/4AAQ",
-                email: "camille.martin@exemple.fr"
+                photo: "data:image/jpeg;base64,/9j/4AAQ"
             })
         );
         expect(screen.getByLabelText("Photo de profil")).toBeTruthy();
-        expect(screen.getByText("camille.martin@exemple.fr")).toBeTruthy();
+        expect(screen.queryByText(/@/)).toBeNull();
     });
 
     it("hides the WebAurion photo from the switch next to the avatar", async () => {
