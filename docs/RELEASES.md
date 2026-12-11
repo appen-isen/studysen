@@ -53,6 +53,21 @@ Avant de fusionner la PR de release, vérifie que 1.4.0 n'est pas déjà prise :
 - `git ls-remote --tags upstream 1.4.0` ne renvoie rien ;
 - aucune version 1.4.0 n'existe dans App Store Connect ni dans la Play Console.
 
+## Nouveautés affichées dans l'app
+
+Au premier lancement après une mise à jour, l'app ouvre la fiche « Nouveautés » ([`app/(modals)/whats-new.tsx`](../app/(modals)/whats-new.tsx)). Le contenu vient de [`constants/releaseNotes.ts`](../constants/releaseNotes.ts), écrit à la main 
+
+**Avant de fusionner la PR de release**, ajoute sur `main` une entrée pour la version qu'elle propose (même numéro que `expo.version`) :
+
+```ts
+{
+    version: "1.10.0",
+    date: "2026-12-15",
+    features: ["Ce qui change pour l'étudiant, en une phrase courte."],
+    fixes: ["Le problème corrigé, tel qu'il le voyait."]
+}
+```
+
 ## EAS : builds séparés des versions
 
 Release Please gère uniquement la version visible (`expo.version`). EAS reste maître des numéros de build :

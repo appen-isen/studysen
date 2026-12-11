@@ -165,6 +165,15 @@ export default function Preferences() {
                     <DefaultAvatarSetting enabled={settings.hideProfilePhoto} />
                     <Separator />
                     <SwitchRow
+                        label="Nouveautés après une mise à jour"
+                        description="Un résumé s'affiche au premier lancement."
+                        checked={settings.showReleaseNotes}
+                        onChange={(checked) =>
+                            setSettings("showReleaseNotes", checked)
+                        }
+                    />
+                    <Separator />
+                    <SwitchRow
                         label="Masquer les absences"
                         description="Le détail reste caché jusqu'à ce que vous l'affichiez."
                         checked={settings.hideAbsences}
@@ -175,6 +184,12 @@ export default function Preferences() {
                 </SettingsSection>
 
                 <SettingsSection title="Aide">
+                    <LinkRow
+                        icon="news"
+                        label="Nouveautés"
+                        onPress={() => router.push("/whats-new")}
+                    />
+                    <Separator />
                     <LinkRow
                         icon="help"
                         label="Signaler un bug"
