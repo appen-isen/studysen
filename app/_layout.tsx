@@ -18,6 +18,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { useCallback, useEffect, useState } from "react";
 import { ThemeProvider } from "@/providers/ThemeProvider";
 import { LaunchScreen } from "@/components/LaunchScreen";
+import { PromoChoicePrompt } from "@/components/PromoPicker";
 import { useNotificationRouting } from "@/hooks/useNotificationRouting";
 import { useAppUpdateWatcher } from "@/hooks/useAppUpdate";
 import { useReleaseNotesOnLaunch } from "@/hooks/useReleaseNotes";
@@ -132,6 +133,8 @@ function RootLayoutNav() {
                 />
             </Stack>
             <PortalHost />
+            {/* Plusieurs promotions cette année : l'étudiant choisit la sienne */}
+            <PromoChoicePrompt />
             {/* Relève animée du splash natif (masque lui-même le splash natif) */}
             <LaunchScreen onFinish={onLaunchFinished} />
         </>
