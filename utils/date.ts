@@ -39,11 +39,13 @@ export function formatFullDate(date: Date) {
     const formattedDate = date.toLocaleDateString("fr-FR", {
         day: "2-digit",
         month: "2-digit",
-        year: "numeric"
+        year: "numeric",
+        timeZone: "Europe/Paris"
     });
     const formattedTime = date.toLocaleTimeString("fr-FR", {
         hour: "2-digit",
-        minute: "2-digit"
+        minute: "2-digit",
+        timeZone: "Europe/Paris"
     });
     return `${formattedDate} — ${formattedTime}`;
 }
