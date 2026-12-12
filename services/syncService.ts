@@ -24,7 +24,8 @@ import { mergePlanning, planningWeeksToSync } from "@/utils/planning";
 import { diffPlanning } from "@/utils/planningChanges";
 import {
     currentSchoolYear,
-    profileFromRegistrations
+    profileFromRegistrations,
+    promotionChoices
 } from "@/utils/studentProfile";
 import { API_BASE_URL } from "@/utils/config";
 import Session from "@/webAurion/api/Session";
@@ -233,13 +234,24 @@ const PROFILE_REFRESH_MS = 24 * 60 * 60 * 1000;
 export async function updateProfileIfStale() {
     const { session } = useSessionStore.getState();
     if (!session) return;
-    const { photo, promo, schoolYear, gender, updatedAt } =
-        useProfileStore.getState();
-    // Civilité jamais cherchée (profil lu avant son ajout) ou promo d'une
-    // année scolaire passée (ex. FISA4 en 2025-2026) : relecture immédiate
+    const {
+        photo,
+        promo,
+        schoolYear,
+        registrationGroups,
+        promoChoices,
+        gender,
+        updatedAt
+    } = useProfileStore.getState();
+    // Civilité jamais cherchée (profil lu avant son ajout), promo d'une année
+    // scolaire passée (ex. FISA4 en 2025-2026) ou promo calculée par une version
+    // sans les groupes d'inscription (règle d'année corrigée) : relecture immédiate
     if (
         photo &&
         promo !== undefined &&
+        registrationGroups !== undefined &&
+        // Liste des promos à proposer jamais lue (version précédente) : relecture
+        promoChoices !== undefined &&
         gender !== undefined &&
         (!schoolYear || schoolYear === currentSchoolYear()) &&
         updatedAt &&
@@ -276,7 +288,13 @@ export async function updateProfileIfStale() {
             promo: promoProfile?.promo ?? "",
             campus: promoProfile?.campus,
             // Rien trouvé : l'année en cours évite une relecture à chaque synchro
-            schoolYear: promoProfile?.schoolYear ?? currentSchoolYear()
+            schoolYear: promoProfile?.schoolYear ?? currentSchoolYear(),
+            // Pour le diagnostic des signalements : « A2N 2026-2027 · PROMOTION »
+            registrationGroups: registrations.map(({ group, type }) =>
+                type ? `${group} · ${type}` : group
+            ),
+            // Plusieurs promotions cette année : l'étudiant choisit la sienne
+            promoChoices: promotionChoices(registrations)
         })
     });
 }

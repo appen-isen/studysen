@@ -202,6 +202,54 @@ describe("profileFromRegistrations", () => {
         ).toBeNull();
     });
 
+    describe("année scolaire en cours (décembre 2026)", () => {
+        beforeEach(() => {
+            jest.useFakeTimers();
+            jest.setSystemTime(new Date(2026, 11, 11));
+        });
+        afterEach(() => jest.useRealTimers());
+
+        it("une pré-inscription de l'an prochain ne l'emporte pas", () => {
+            // Étudiant en A2 déjà inscrit en A3 pour 2027-2028
+            expect(
+                profileFromRegistrations([
+                    {
+                        group: "A3N 2027-2028",
+                        type: "PROMOTION",
+                        code: "A3_NANTES"
+                    },
+                    {
+                        group: "A2N 2026-2027",
+                        type: "PROMOTION",
+                        code: "A2_NANTES"
+                    }
+                ])?.promo
+            ).toBe("A2");
+        });
+
+        it("seule une année à venir : elle est gardée faute de mieux", () => {
+            expect(
+                profileFromRegistrations([
+                    {
+                        group: "A3N 2027-2028",
+                        type: "PROMOTION",
+                        code: "A3_NANTES"
+                    }
+                ])?.promo
+            ).toBe("A3");
+        });
+
+        it("planning : les cours de l'an prochain ne l'emportent pas", () => {
+            expect(
+                profileFromPlanning([
+                    makeEvent("A3N 2027-2028"),
+                    makeEvent("A3N 2027-2028"),
+                    makeEvent("A2N 2026-2027")
+                ])?.promo
+            ).toBe("A2");
+        });
+    });
+
     it("retourne null quand il n'y a aucune inscription promotion", () => {
         expect(profileFromRegistrations([])).toBeNull();
     });

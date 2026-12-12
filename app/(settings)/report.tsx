@@ -19,6 +19,8 @@ import { MaterialIcons } from "@expo/vector-icons";
 import { Sheet } from "@/components/Sheet";
 import { ErrorModal, SuccessModal } from "@/components/Modals";
 import { useStudentInfo } from "@/hooks/useStudentInfo";
+import { appVersionLabel } from "@/services/appUpdates";
+import useProfileStore from "@/stores/profileStore";
 import {
     buildReportIssue,
     currentAppVersion,
@@ -41,8 +43,12 @@ const MAX_IMAGES = 5;
 //La page de signalement d'un problème
 export default function Report() {
     // Promo seulement : le nom de l'étudiant n'est jamais envoyé
-    const { promo } = useStudentInfo();
-    const appVersion = currentAppVersion();
+    const { promo, promoSource } = useStudentInfo();
+    const registrationGroups = useProfileStore(
+        (state) => state.registrationGroups
+    );
+    // Version et mise à jour installée : « 1.9.0 (3f8a2c1d) »
+    const appVersion = appVersionLabel(currentAppVersion());
     const colors = useColors();
     const styles = useMemo(() => createStyles(colors), [colors]);
     const [isSuggestion, setIsSuggestion] = useState<boolean>(false);
@@ -148,6 +154,8 @@ export default function Report() {
                 description,
                 reproductionSteps,
                 promo,
+                promoSource,
+                registrationGroups,
                 appVersion,
                 device: additionnalData
                     ? `${Device.manufacturer}: ${Device.modelName} (${Device.osName} ${Device.osVersion})`
