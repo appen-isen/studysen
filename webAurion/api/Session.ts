@@ -21,6 +21,7 @@ import {
     paramsToHashMap
 } from "../utils/AurionUtils";
 import NotesApi from "./NotesApi";
+import RoomsApi from "./RoomsApi";
 import {
     AbsencesReport,
     buildMultipartBody,
@@ -478,6 +479,10 @@ export class Session {
     // API pour le calendrier
     public getPlanningApi(): PlanningApi {
         return new PlanningApi(this);
+    }
+    // API pour l'occupation des salles
+    public getRoomsApi(): RoomsApi {
+        return new RoomsApi(this);
     }
     // API pour les notes
     public getNotesApi(): NotesApi {

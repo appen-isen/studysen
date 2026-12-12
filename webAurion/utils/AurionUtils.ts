@@ -71,7 +71,8 @@ export function getFormAction(html: string): string | null {
 export const SIDEBAR_SUBMENUS = {
     schooling: "291906", // Scolarité / Schooling
     account: "291850", // Mon compte / My account
-    international: "1791829" // Mes expériences internationales / My international experiences
+    international: "1791829", // Mes expériences internationales / My international experiences
+    rooms: "317228" // Plannings des salles
 } as const;
 
 // --- Page "Mes informations personnelles" (TeacherPage.xhtml) ---

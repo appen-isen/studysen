@@ -50,6 +50,14 @@ export function formatFullDate(date: Date) {
     return `${formattedDate} — ${formattedTime}`;
 }
 
+// Heure locale « 08:30 »
+export function formatTime(date: Date) {
+    return date.toLocaleTimeString("fr-FR", {
+        hour: "2-digit",
+        minute: "2-digit"
+    });
+}
+
 // Fonction pour calculer la date cible à partir du jour sélectionné (offset)
 export function getWorkdayFromOffset(startDate: Date, offset: number): string {
     const date = new Date(startDate);

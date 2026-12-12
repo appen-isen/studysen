@@ -62,6 +62,7 @@ const PRIMARY: MenuEntry[] = [
         label: "Indisponibilités",
         href: "/absences"
     },
+    { icon: "city", label: "Salles libres", href: "/free-rooms" },
     {
         icon: "international",
         label: "Moi à l'international",
