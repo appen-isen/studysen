@@ -4,6 +4,7 @@ import DateTimePicker, {
 } from "@react-native-community/datetimepicker";
 import { Text } from "@/components/ui/text";
 import { useTheme } from "@/providers/ThemeProvider";
+import { formatTime } from "@/utils/date";
 
 type DateTimeFieldProps = {
     label: string;
@@ -26,8 +27,6 @@ const dateLabel = (date: Date) =>
             ? { year: "numeric" }
             : {})
     });
-const timeLabel = (date: Date) =>
-    date.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 
 // Une ligne : libellé à gauche, date et heure à droite.
 // Sélecteurs natifs : compacts sur iOS, boîtes de dialogue sur Android.
@@ -114,9 +113,9 @@ export function DateTimeField({
                         className={chip}
                         onPress={() => open("time")}
                         accessibilityRole="button"
-                        accessibilityLabel={`${label}, heure : ${timeLabel(value)}`}
+                        accessibilityLabel={`${label}, heure : ${formatTime(value)}`}
                     >
-                        <Text>{timeLabel(value)}</Text>
+                        <Text>{formatTime(value)}</Text>
                     </Pressable>
                 )}
             </View>

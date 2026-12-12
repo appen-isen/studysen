@@ -5,17 +5,18 @@ import { DateTimeField } from "@/components/DateTimeField";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Text } from "@/components/ui/text";
-import useColors from "@/hooks/useColors";
 import {
     getRoomOccupancySource,
     RoomSourceUnavailableError
 } from "@/services/roomOccupancy";
+import { useTheme } from "@/providers/ThemeProvider";
 import useSessionStore from "@/stores/sessionStore";
 import {
     computeFreeRooms,
     currentSlot,
     type RoomOccupancy
 } from "@/utils/freeRooms";
+import { formatTime } from "@/utils/date";
 import { getResponsiveMaxWidth } from "@/utils/responsive";
 import { ROOM_CAMPUSES, type RoomCampus } from "@/webAurion/utils/RoomUtils";
 
@@ -24,12 +25,9 @@ type LoadError = "unavailable" | "failed";
 const dayKey = (date: Date) =>
     `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
 
-const timeLabel = (date: Date) =>
-    date.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-
 // Salles libres : à l'instant présent ou sur la date et le créneau choisis
 export default function FreeRooms() {
-    const colors = useColors();
+    const { colors } = useTheme();
     const session = useSessionStore((state) => state.session);
     const [campus, setCampus] = useState<RoomCampus>("Nantes");
     const [slot, setSlot] = useState(() => currentSlot());
@@ -102,7 +100,7 @@ export default function FreeRooms() {
             scrollable
             refreshControl={
                 <RefreshControl
-                    refreshing={false}
+                    refreshing={loading && !!result?.data}
                     onRefresh={reload}
                     colors={[colors.primary]}
                     tintColor={colors.primary}
@@ -115,13 +113,19 @@ export default function FreeRooms() {
             >
                 <PageHeader title="Salles libres" returnTo="Profil" />
 
-                <View className="flex-row flex-wrap gap-2">
+                <View
+                    className="flex-row flex-wrap gap-2"
+                    accessibilityRole="radiogroup"
+                    accessibilityLabel="Campus"
+                >
                     {ROOM_CAMPUSES.map((name) => (
                         <Button
                             key={name}
                             size="sm"
                             variant={name === campus ? "default" : "outline"}
                             onPress={() => setCampus(name)}
+                            accessibilityRole="radio"
+                            accessibilityState={{ checked: name === campus }}
                         >
                             <Text>{name}</Text>
                         </Button>
@@ -177,8 +181,8 @@ export default function FreeRooms() {
                     </View>
                 ) : rooms.length === 0 ? (
                     <Text tone="muted">
-                        Aucune salle libre de {timeLabel(slot.from)} à{" "}
-                        {timeLabel(slot.to)}.
+                        Aucune salle libre de {formatTime(slot.from)} à{" "}
+                        {formatTime(slot.to)}.
                     </Text>
                 ) : (
                     <View className="gap-3">
@@ -189,12 +193,12 @@ export default function FreeRooms() {
                         {rooms.map(({ room, freeUntil }) => (
                             <View
                                 key={room}
-                                className="rounded-xl border border-border bg-card p-4"
+                                className="gap-1 rounded-xl border border-border bg-card p-4 dark:bg-transparent"
                             >
                                 <Text variant="label">{room}</Text>
                                 <Text tone="muted">
                                     {freeUntil
-                                        ? `Libre jusqu'à ${timeLabel(freeUntil)}`
+                                        ? `Libre jusqu'à ${formatTime(freeUntil)}`
                                         : "Libre le reste de la journée"}
                                 </Text>
                             </View>
