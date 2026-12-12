@@ -56,3 +56,17 @@ export const getResponsiveFontSize = (baseSize: number) => {
             return baseSize;
     }
 };
+
+// Largeur moyenne d'un caractère en Mona Sans, rapportée à la taille de police
+const CHAR_WIDTH_RATIO = 0.59;
+
+// Taille de police, entre minSize et maxSize, pour qu'un texte tienne sur une ligne de largeur donnée
+export const fitFontSize = (
+    text: string,
+    width: number,
+    minSize: number,
+    maxSize: number
+) => {
+    const size = width / (Math.max(text.length, 1) * CHAR_WIDTH_RATIO);
+    return Math.max(minSize, Math.min(maxSize, size));
+};
