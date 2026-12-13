@@ -7,13 +7,15 @@ import useColors from "@/hooks/useColors";
 import { textStyle } from "@/constants/tokens";
 import { useMemo } from "react";
 import { currentAppVersion } from "@/services/releaseNotes";
+import { appVersionLabel } from "@/services/appUpdates";
 
 //La page « À propos », présentée en fiche bas de page floutée (route transparentModal)
 export default function Credits() {
     const router = useRouter();
     const colors = useColors();
     const styles = useMemo(() => createStyles(colors), [colors]);
-    const appVersion = currentAppVersion();
+    // « 1.9.0 (3f8a2c1d) » : numéro de version et mise à jour installée
+    const appVersion = appVersionLabel(currentAppVersion());
     return (
         <Sheet
             visible={true}

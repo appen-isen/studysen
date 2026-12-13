@@ -3,7 +3,8 @@ import Session from "@/webAurion/api/Session";
 import {
     getProfilePhotoSrc,
     getSidebarMenuId,
-    MENU_LABELS
+    MENU_LABELS,
+    normalizeMenuLabel
 } from "@/webAurion/utils/AurionUtils";
 
 // Seule frontière simulée : le réseau (expo/fetch). Données inventées uniquement.
@@ -72,6 +73,38 @@ describe("personal information page", () => {
         const englishSchooling = `<a onclick="x({'form:sidebar_menuid':'1_3'})"><span class="ui-menuitem-text">My grades</span></a>`;
         expect(getSidebarMenuId(englishSchooling, MENU_LABELS.notes)).toBe("1_3");
         expect(getSidebarMenuId(englishSchooling, "Mes notes")).toBeNull();
+    });
+
+    it("finds « Mes inscriptions année en cours » (real WebAurion menu)", () => {
+        // Extrait du menu Scolarité de WebAurion ISEN Ouest
+        const schoolingSidebar = `<ul>
+  <li><a onclick="PrimeFaces.addSubmitParam('form',{'form:sidebar':'form:sidebar','form:sidebar_menuid':'1_6'}).submit('form');return false;"><span class="ui-menuitem-text">Inscription TOEIC</span></a></li>
+  <li><a onclick="PrimeFaces.addSubmitParam('form',{'form:sidebar':'form:sidebar','form:sidebar_menuid':'1_7'}).submit('form');return false;"><span class="ui-menuitem-text">Mes inscriptions année en cours</span></a></li>
+  <li><a onclick="PrimeFaces.addSubmitParam('form',{'form:sidebar':'form:sidebar','form:sidebar_menuid':'1_8'}).submit('form');return false;"><span class="ui-menuitem-text">Mes indisponibilités</span></a></li>
+</ul>`;
+        expect(getSidebarMenuId(schoolingSidebar, MENU_LABELS.registrations)).toBe("1_7");
+        // Ni « Inscription TOEIC » ni « Mes indisponibilités »
+        expect(getSidebarMenuId(schoolingSidebar, MENU_LABELS.unavailability)).toBe("1_8");
+    });
+
+    it("always opens the logged-in student's own planning, never a group or room planning", () => {
+        // Menu réel : rubriques racine (plannings des groupes / salles) puis Scolarité
+        const sidebar = `<ul>
+  <li class="submenu_299102"><a href="#"><span class="ui-menuitem-text">Plannings des groupes</span></a></li>
+  <li class="submenu_317228"><a href="#"><span class="ui-menuitem-text">Plannings des salles</span></a></li>
+  <li><a onclick="x({'form:sidebar_menuid':'1_0'})"><span class="ui-menuitem-text">Mes notes</span></a></li>
+  <li><a onclick="x({'form:sidebar_menuid':'1_1'})"><span class="ui-menuitem-text">Mes absences</span></a></li>
+  <li><a onclick="x({'form:sidebar_menuid':'1_2'})"><span class="ui-menuitem-text">Mon planning (apprenant)</span></a></li>
+</ul>`;
+        expect(getSidebarMenuId(sidebar, MENU_LABELS.planning)).toBe("1_2");
+    });
+
+    it("tolerates small label variations (case, accents, « de l' »)", () => {
+        const variant = `<a onclick="x({'form:sidebar_menuid':'1_7'})"><span class="ui-menuitem-text">MES INSCRIPTIONS DE L’ANNEE EN COURS</span></a>`;
+        expect(getSidebarMenuId(variant, MENU_LABELS.registrations)).toBe("1_7");
+        expect(normalizeMenuLabel("Mes inscriptions de l'année en cours")).toBe(
+            normalizeMenuLabel("Mes inscriptions année en cours")
+        );
     });
 
     it("encodes bytes in base64 like the standard encoder", () => {

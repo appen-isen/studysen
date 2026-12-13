@@ -18,21 +18,23 @@ export const NativeBlur: ComponentType<BlurProps> | null =
           require("expo-blur").BlurView
         : null;
 
-// Fond flouté plein écran ; un appui referme
+// Fond flouté plein écran ; un appui referme (sans onPress : fond seul)
 export function BlurBackdrop({
     onPress,
     label
 }: {
-    onPress: () => void;
-    label: string;
+    onPress?: () => void;
+    label?: string;
 }) {
     const { colors, isDark } = useTheme();
     return (
         <Pressable
             style={StyleSheet.absoluteFill}
             onPress={onPress}
-            accessibilityRole="button"
-            accessibilityLabel={label}
+            disabled={!onPress}
+            accessible={!!onPress}
+            accessibilityRole={onPress ? "button" : undefined}
+            accessibilityLabel={onPress ? label : undefined}
         >
             {NativeBlur ? (
                 <NativeBlur
@@ -68,6 +70,10 @@ type ChoicePopupProps<T extends string> = {
     value: T;
     onSelect: (value: T) => void;
     onClose: () => void;
+    // Ligne d'explication sous le titre
+    message?: string;
+    // Choix obligatoire : ni le fond ni le bouton retour ne ferment la fenêtre
+    required?: boolean;
 };
 
 // Petite fenêtre de choix sur fond flouté : un appui sur une option la choisit et ferme
@@ -77,7 +83,9 @@ export function ChoicePopup<T extends string>({
     choices,
     value,
     onSelect,
-    onClose
+    onClose,
+    message,
+    required = false
 }: ChoicePopupProps<T>) {
     return (
         <Modal
@@ -85,9 +93,13 @@ export function ChoicePopup<T extends string>({
             transparent
             animationType="fade"
             statusBarTranslucent
-            onRequestClose={onClose}
+            onRequestClose={required ? () => {} : onClose}
         >
-            <BlurBackdrop onPress={onClose} label="Fermer" />
+            {required ? (
+                <BlurBackdrop />
+            ) : (
+                <BlurBackdrop onPress={onClose} label="Fermer" />
+            )}
             <View
                 pointerEvents="box-none"
                 className="flex-1 items-center justify-center px-6"
@@ -100,6 +112,11 @@ export function ChoicePopup<T extends string>({
                         <Text variant="subtitle" accessibilityRole="header">
                             {title}
                         </Text>
+                        {!!message && (
+                            <Text variant="bodySmall" tone="muted">
+                                {message}
+                            </Text>
+                        )}
                     </View>
                     <View accessibilityRole="radiogroup">
                         {choices.map((choice) => {

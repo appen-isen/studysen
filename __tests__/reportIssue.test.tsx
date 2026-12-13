@@ -79,6 +79,24 @@ describe("buildReportIssue", () => {
         expect(issue.body).not.toMatch(/nom/i);
     });
 
+    it("joint l'origine de la promo et les groupes d'inscription", () => {
+        const issue = buildReportIssue({
+            isSuggestion: false,
+            title: "Mauvaise promo",
+            description: "Je suis en A2",
+            promo: "A2",
+            promoSource: "inscriptions",
+            registrationGroups: [
+                "A2N 2026-2027 · PROMOTION",
+                "A3N 2027-2028 · PROMOTION"
+            ],
+            appVersion: "1.9.0"
+        });
+        expect(issue.body).toContain(
+            "**Promo détectée via :**\ninscriptions\n- A2N 2026-2027 · PROMOTION\n- A3N 2027-2028 · PROMOTION"
+        );
+    });
+
     it("suggestion sans promo ni appareil", () => {
         const issue = buildReportIssue({
             isSuggestion: true,

@@ -8,6 +8,9 @@ export type ReportInput = {
     description: string;
     reproductionSteps?: string;
     promo?: string | null;
+    // Diagnostic d'une promo mal détectée : origine et groupes d'inscription
+    promoSource?: string | null;
+    registrationGroups?: string[] | null;
     appVersion?: string | null;
     // « Marque : modèle (OS version) », seulement si l'étudiant l'accepte
     device?: string | null;
@@ -40,6 +43,12 @@ export function buildReportIssue(input: ReportInput): {
         ["Promo", input.promo?.trim() || "Non renseignée"],
         ["Version de Studysen", input.appVersion || "Inconnue"]
     );
+    if (input.promoSource) {
+        const groups = input.registrationGroups?.length
+            ? `\n${input.registrationGroups.map((g) => `- ${g}`).join("\n")}`
+            : "";
+        sections.push(["Promo détectée via", `${input.promoSource}${groups}`]);
+    }
     if (input.device) sections.push(["Appareil", input.device]);
     const body = sections
         .map(([label, value]) => `**${label} :**\n${value}`)

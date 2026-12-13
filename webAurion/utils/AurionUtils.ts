@@ -15,6 +15,8 @@ export const MENU_LABELS = {
         "My information"
     ],
     registrations: [
+        // Libellé de WebAurion ISEN Ouest (menu Scolarité)
+        "Mes inscriptions année en cours",
         "Mes inscriptions de l'année en cours",
         "Inscriptions de l'année en cours",
         "My current year registrations"
@@ -351,6 +353,23 @@ export function getName(html: string): string {
  * @param {string} label - Le texte du menu à rechercher (ex: "Mon planning" ou "Mes notes")
  * @returns {string|null} Le sidebar_menuid correspondant, ou null si non trouvé
  */
+// Libellé de menu comparable : minuscules, sans accents ni ponctuation, sans
+// les petits mots qui varient d'une version de WebAurion à l'autre
+export function normalizeMenuLabel(label: string): string {
+    return label
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/[’']/g, " ")
+        .replace(/[^a-z0-9]+/g, " ")
+        .split(" ")
+        .filter(
+            (word) =>
+                word && !["de", "l", "la", "le", "du", "des"].includes(word)
+        )
+        .join(" ");
+}
+
 export function getSidebarMenuId(
     html: string,
     label: string | readonly string[]
@@ -359,11 +378,14 @@ export function getSidebarMenuId(
     // Libellés acceptés (WebAurion s'affiche en français ou en anglais selon le compte)
     const labels = typeof label === "string" ? [label] : label;
 
-    // Cherche le span dont le texte commence par l'un des libellés
+    // Cherche le span dont le texte commence par l'un des libellés, sans tenir
+    // compte des majuscules, accents, apostrophes ni de « de l' » / « du »
+    // (« Mes inscriptions année en cours » = « Mes inscriptions de l'année en cours »)
+    const wanted = labels.map(normalizeMenuLabel);
     const span = parser("span.ui-menuitem-text")
         .filter((_, el) => {
-            const text = parser(el).text().trim();
-            return labels.some((candidate) => text.startsWith(candidate));
+            const text = normalizeMenuLabel(parser(el).text());
+            return wanted.some((candidate) => text.startsWith(candidate));
         })
         .first();
 

@@ -49,6 +49,28 @@ export function SwitchRow({
     );
 }
 
+// Libellé à gauche, valeur à droite, sans action (information seule)
+export function InfoRow({
+    label,
+    description,
+    value
+}: {
+    label: string;
+    description?: string;
+    value: string;
+}) {
+    return (
+        <View
+            accessible
+            accessibilityLabel={`${label} : ${value}`}
+            className="min-h-14 flex-row items-center justify-between gap-4 py-2"
+        >
+            <Label label={label} description={description} />
+            <Text tone="muted">{value}</Text>
+        </View>
+    );
+}
+
 // Libellé à gauche, valeur choisie à droite : un appui ouvre le choix
 export function ValueRow({
     label,

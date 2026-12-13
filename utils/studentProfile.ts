@@ -67,12 +67,21 @@ function planningGroupCounts(events: PlanningEvent[]) {
     return [...counts.values()];
 }
 
+// Année scolaire à retenir parmi celles trouvées : l'année en cours d'abord.
+// Une ligne de l'année prochaine (pré-inscription « A3N 2027-2028 ») ne doit
+// pas l'emporter sur la promo actuelle (« A2N 2026-2027 »). Sans l'année en
+// cours : la plus récente qui n'est pas dans le futur, sinon la plus récente.
 // "2025-2026" < "2026-2027" : l'ordre alphabétique suit l'ordre chronologique
-function latestSchoolYear(years: (string | undefined)[]) {
-    return years.filter(Boolean).sort().at(-1);
+function preferredSchoolYear(
+    years: (string | undefined)[],
+    current = currentSchoolYear()
+) {
+    const known = [...new Set(years.filter((y): y is string => !!y))].sort();
+    if (known.includes(current)) return current;
+    return known.filter((y) => y <= current).at(-1) ?? known.at(-1);
 }
 
-// Groupe le plus fréquent du planning, sur l'année scolaire la plus récente :
+// Groupe le plus fréquent du planning, sur l'année scolaire en cours :
 // un cours partagé entre promos ("CEST1 Nantes / CIR1 Nantes") ne l'emporte
 // pas sur la promo de l'étudiant, et des cours de l'an dernier restés en cache
 // ("FISA4N 2025-2026") ne l'emportent pas sur la promo actuelle
@@ -80,7 +89,7 @@ export function profileFromPlanning(
     events: PlanningEvent[]
 ): StudentProfile | null {
     const counts = planningGroupCounts(events);
-    const year = latestSchoolYear(counts.map((e) => e.profile.schoolYear));
+    const year = preferredSchoolYear(counts.map((e) => e.profile.schoolYear));
     let best: { profile: StudentProfile; count: number } | null = null;
     for (const entry of counts) {
         if (entry.profile.schoolYear !== year) continue;
@@ -101,23 +110,26 @@ export function profileFromNotes(notes: NotesList[]): StudentProfile | null {
     return null;
 }
 
+// Origine de la promo affichée : choix de l'étudiant, inscriptions WebAurion,
+// planning ou notes
+export type PromoSource =
+    "choix" | "inscriptions" | "planning" | "notes" | null;
+
 export function getStudentProfile(
     planning: PlanningEvent[],
     notes: NotesList[]
-): StudentProfile | null {
-    return profileFromPlanning(planning) ?? profileFromNotes(notes);
+): (StudentProfile & { source: "planning" | "notes" }) | null {
+    const fromPlanning = profileFromPlanning(planning);
+    if (fromPlanning) return { ...fromPlanning, source: "planning" };
+    const fromNotes = profileFromNotes(notes);
+    return fromNotes ? { ...fromNotes, source: "notes" } : null;
 }
 
-// Source officielle : les inscriptions de type PROMOTION de l'année en cours.
-// La promo est celle de la colonne Groupe ("FISA3N 2026-2027" → FISA3), qui
-// donne aussi le campus et l'année ; le code ("CIPA3_NANTES") ne sert que de
-// repli. Étudiant inscrit dans plusieurs promotions (ex. A3 + FISA3) : on garde
-// celle qui revient le plus souvent dans son planning, puis celle de ses notes.
-export function profileFromRegistrations(
-    registrations: AurionRegistration[],
-    planning: PlanningEvent[] = [],
-    notes: NotesList[] = []
-): StudentProfile | null {
+// Promotions de l'année en cours lues sur « Mes inscriptions » : une ligne de
+// type PROMOTION par promo ("FISA3N 2026-2027" → FISA3). La promo vient de la
+// colonne Groupe, qui donne aussi campus et année ; le code ("CIPA3_NANTES")
+// ne sert que de repli et aide à la reconnaître dans le planning et les notes.
+function registrationCandidates(registrations: AurionRegistration[]) {
     // Seuls les groupes de type PROMOTION donnent la promo (pas les TD, options...)
     const parsed = registrations
         .filter(isPromotionRegistration)
@@ -148,11 +160,38 @@ export function profileFromRegistrations(
             (candidate): candidate is NonNullable<typeof candidate> =>
                 candidate !== null
         );
-    // Page de l'année en cours ; par sécurité, on écarte une année plus ancienne
-    const year = latestSchoolYear(parsed.map((c) => c.profile.schoolYear));
-    const candidates = parsed.filter(
+    // Année en cours ; une ligne d'une autre année (passée ou à venir) est écartée
+    const year = preferredSchoolYear(parsed.map((c) => c.profile.schoolYear));
+    const kept = parsed.filter(
         (c) => !year || !c.profile.schoolYear || c.profile.schoolYear === year
     );
+    // Une seule entrée par promo et campus (doublons possibles sur la page)
+    const seen = new Set<string>();
+    return kept.filter((c) => {
+        const key = `${c.profile.promo}|${c.profile.campus ?? ""}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+    });
+}
+
+// Promos proposées à l'étudiant quand il est inscrit dans plusieurs
+// promotions cette année (ex. A3 et FISA3) : c'est lui qui choisit
+export function promotionChoices(
+    registrations: AurionRegistration[]
+): StudentProfile[] {
+    return registrationCandidates(registrations).map((c) => c.profile);
+}
+
+// Promo par défaut quand l'étudiant n'a pas (encore) choisi. Plusieurs
+// promotions : celle qui revient le plus souvent dans son planning, puis
+// celle de ses notes, sinon la première du tableau.
+export function profileFromRegistrations(
+    registrations: AurionRegistration[],
+    planning: PlanningEvent[] = [],
+    notes: NotesList[] = []
+): StudentProfile | null {
+    const candidates = registrationCandidates(registrations);
     if (candidates.length <= 1) return candidates[0]?.profile ?? null;
 
     // Départage par le planning : nombre de cours de chaque promotion

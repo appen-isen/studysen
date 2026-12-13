@@ -4,6 +4,7 @@ import { useRouter } from "expo-router";
 import { Page, PageHeader } from "@/components/Page";
 import { NotificationSettings } from "@/components/settings/NotificationSettings";
 import {
+    InfoRow,
     LinkRow,
     SettingsSection,
     SwitchRow,
@@ -11,6 +12,8 @@ import {
 } from "@/components/settings/SettingRows";
 import { ThemePopup, themeLabel } from "@/components/ThemePicker";
 import { AccentPopup, accentLabel } from "@/components/AccentPicker";
+import { PromoPopup } from "@/components/PromoPicker";
+import { usePromoChoice, useStudentInfo } from "@/hooks/useStudentInfo";
 import {
     Select,
     SelectContent,
@@ -27,6 +30,15 @@ import useSettingsStore from "@/stores/settingsStore";
 import { getResponsiveMaxWidth } from "@/utils/responsive";
 import type { AvatarStyle } from "@/utils/avatar";
 import { isFestiveSeason } from "@/utils/season";
+
+// Origine de la promo affichée dans Réglages
+const PROMO_SOURCE_LABELS: Record<string, string> = {
+    choix: "Choisie par vous.",
+    inscriptions: "D'après vos inscriptions.",
+    planning: "D'après votre planning.",
+    notes: "D'après vos notes.",
+    none: "Pas encore récupérée."
+};
 
 // Choix de l'avatar affiché à la place de la photo masquée
 const AVATAR_OPTIONS: { value: AvatarStyle; label: string }[] = [
@@ -105,6 +117,10 @@ export default function Preferences() {
     const { settings, setSettings } = useSettingsStore();
     const [themeOpen, setThemeOpen] = useState(false);
     const [accentOpen, setAccentOpen] = useState(false);
+    const [promoOpen, setPromoOpen] = useState(false);
+    // Plusieurs promotions cette année (ex. A3 et FISA3) : l'étudiant choisit
+    const { choices: promoChoices } = usePromoChoice();
+    const { promo, promoSource } = useStudentInfo();
     const festiveSeason = isFestiveSeason();
 
     return (
@@ -114,6 +130,26 @@ export default function Preferences() {
                 style={{ maxWidth: getResponsiveMaxWidth() }}
             >
                 <PageHeader title="Réglages" returnTo="Profil" />
+
+                {/* Promo affichée et son origine ; choix si plusieurs promotions */}
+                <SettingsSection title="Scolarité">
+                    {promoChoices.length > 1 ? (
+                        <ValueRow
+                            label="Ma promo"
+                            description="Plusieurs promotions : touchez pour choisir."
+                            value={promo ?? "À choisir"}
+                            onPress={() => setPromoOpen(true)}
+                        />
+                    ) : (
+                        <InfoRow
+                            label="Ma promo"
+                            description={
+                                PROMO_SOURCE_LABELS[promoSource ?? "none"]
+                            }
+                            value={promo ?? "Inconnue"}
+                        />
+                    )}
+                </SettingsSection>
 
                 <NotificationSettings />
 
@@ -204,6 +240,10 @@ export default function Preferences() {
             <AccentPopup
                 visible={accentOpen}
                 onClose={() => setAccentOpen(false)}
+            />
+            <PromoPopup
+                visible={promoOpen}
+                onClose={() => setPromoOpen(false)}
             />
         </Page>
     );

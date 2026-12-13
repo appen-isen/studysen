@@ -21,6 +21,21 @@ const MIN_CHECK_INTERVAL_MS = 15 * 60 * 1000;
 let lastCheckAt = 0;
 let inFlight: Promise<string | null> | null = null;
 
+// Identifiant court (8 caractères) de la mise à jour en cours d'exécution, le
+// même que dans le tableau de bord EAS. null : code d'origine du binaire
+// (aucune mise à jour téléchargée), développement ou module absent.
+export function currentUpdateShortId(): string | null {
+    if (!Updates || Updates.isEmbeddedLaunch || !Updates.updateId) return null;
+    return Updates.updateId.replace(/-/g, "").slice(0, 8);
+}
+
+// Version affichée : « 1.9.0 », ou « 1.9.0 (3f8a2c1d) » avec une mise à jour
+export function appVersionLabel(version: string | null): string | null {
+    if (!version) return null;
+    const update = currentUpdateShortId();
+    return update ? `${version} (${update})` : version;
+}
+
 // Mises à jour actives (build de production ou de preview, pas en développement)
 export function updatesEnabled(): boolean {
     return !!Updates?.isEnabled && !__DEV__;
