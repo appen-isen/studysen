@@ -9,6 +9,10 @@ import { useLoginId, useStudentInfo } from "@/hooks/useStudentInfo";
 import { useTheme } from "@/providers/ThemeProvider";
 import useSettingsStore from "@/stores/settingsStore";
 import { useNotesStore } from "@/stores/webaurionStore";
+import useAbsencesStore from "@/stores/absencesStore";
+import { ConfirmModal } from "@/components/Modals";
+import { logout } from "@/services/auth";
+import { canJustify } from "@/utils/absences";
 import {
     calculateAverage,
     filterNotesBySemesterNumber,
@@ -19,8 +23,8 @@ import {
 } from "@/utils/notes";
 import { getResponsiveMaxWidth } from "@/utils/responsive";
 import { useRouter } from "expo-router";
-import { ChevronLeft } from "lucide-react-native";
-import { useMemo } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react-native";
+import { useMemo, useState } from "react";
 import { Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -30,8 +34,8 @@ const COVER = require("@/assets/images/profile-cover.png");
 const COVER_RATIO = 1400 / 350;
 const AVATAR_SIZE = 84;
 
-// Page Profil,: couverture, avatar, identité, chiffres.
-// Thème, déconnexion et réglages sont dans le panneau latéral (avatar de l'accueil).
+// Page Profil : couverture, avatar, identité, cartes (notes, absences, salles libres),
+// puis réglages et déconnexion. La navigation globale reste dans le panneau latéral.
 export default function ProfileScreen() {
     const router = useRouter();
     const { colors } = useTheme();
@@ -41,7 +45,7 @@ export default function ProfileScreen() {
     const { username, promo, campus, schoolYear } = useStudentInfo();
     const loginId = useLoginId();
     const notes = useNotesStore((state) => state.notes);
-    
+
     const hidePhoto = useSettingsStore(
         (state) => state.settings.hideProfilePhoto
     );
@@ -65,6 +69,19 @@ export default function ProfileScreen() {
             )
         };
     }, [notes, promo]);
+
+    // Absences à justifier (hors celles déjà envoyées à l'ISEN)
+    const report = useAbsencesStore((state) => state.report);
+    const submittedIds = useAbsencesStore((state) => state.submittedIds);
+    const toJustify = useMemo(
+        () =>
+            (report?.absences ?? []).filter(
+                (absence) =>
+                    canJustify(absence) && !submittedIds.includes(absence.id)
+            ).length,
+        [report, submittedIds]
+    );
+    const [logoutVisible, setLogoutVisible] = useState(false);
 
     const displayName = username || loginId || "Étudiant";
     const goBack = () =>
@@ -183,14 +200,73 @@ export default function ProfileScreen() {
                     </Pressable>
                 </View>
 
-                {/* Trait pleine largeur sous les chiffres, comme sous les onglets de X */}
+                {/* Cartes : l'essentiel à surveiller, chacune ouvre son écran */}
                 <View
-                    style={[styles.divider, { backgroundColor: colors.border }]}
-                />
-                <Text variant="body" tone="muted" style={styles.empty}>
-                    Aucune activité récente
-                </Text>
+                    style={[
+                        styles.body,
+                        styles.cards,
+                        { maxWidth: getResponsiveMaxWidth() }
+                    ]}
+                >
+                    <InfoCard
+                        icon="school"
+                        title="Mes notes"
+                        value={average}
+                        detail={`${gradeCount} ${gradeCount > 1 ? "notes" : "note"} ce semestre`}
+                        onPress={() => router.navigate("/notes")}
+                    />
+                    <InfoCard
+                        icon="unavailability"
+                        title="Absences"
+                        value={report ? String(toJustify) : "–"}
+                        detail={
+                            !report
+                                ? "Pas encore synchronisées"
+                                : toJustify
+                                  ? `À justifier${report.totalDuration ? ` · ${report.totalDuration} au total` : ""}`
+                                  : "Rien à justifier"
+                        }
+                        highlight={toJustify > 0}
+                        onPress={() => router.push("/absences")}
+                    />
+                    <InfoCard
+                        icon="city"
+                        title="Salles libres"
+                        detail="Trouver une salle disponible maintenant"
+                        onPress={() => router.push("/free-rooms")}
+                    />
+                </View>
+
+                {/* Compte : réglages et déconnexion */}
+                <View
+                    style={[
+                        styles.body,
+                        styles.cards,
+                        { maxWidth: getResponsiveMaxWidth() }
+                    ]}
+                >
+                    <ActionRow
+                        icon="settings"
+                        label="Réglages"
+                        onPress={() => router.push("/preferences")}
+                    />
+                    <ActionRow
+                        icon="logout"
+                        label="Déconnexion"
+                        destructive
+                        onPress={() => setLogoutVisible(true)}
+                    />
+                </View>
             </ScrollView>
+            <ConfirmModal
+                visible={logoutVisible}
+                message="Êtes-vous sûr de vouloir vous déconnecter ?"
+                setVisible={setLogoutVisible}
+                onConfirm={() => {
+                    logout();
+                    router.replace("/login");
+                }}
+            />
         </View>
     );
 }
@@ -208,7 +284,105 @@ function MetaItem({ icon, label }: { icon: AppIconName; label: string }) {
     );
 }
 
+// Carte cliquable : icône, titre, valeur clé et détail
+function InfoCard({
+    icon,
+    title,
+    value,
+    detail,
+    highlight,
+    onPress
+}: {
+    icon: AppIconName;
+    title: string;
+    value?: string;
+    detail: string;
+    highlight?: boolean;
+    onPress: () => void;
+}) {
+    const { colors } = useTheme();
+    return (
+        <Pressable
+            onPress={onPress}
+            accessibilityRole="button"
+            accessibilityLabel={`${title}${value ? ` ${value}` : ""}, ${detail}`}
+            style={[
+                styles.card,
+                {
+                    backgroundColor: colors.card,
+                    borderColor: highlight ? colors.primary : colors.border
+                }
+            ]}
+        >
+            <AppIcon
+                name={icon}
+                size={22}
+                color={highlight ? colors.primary : colors.mutedForeground}
+            />
+            <View style={styles.cardText}>
+                <Text variant="label">{title}</Text>
+                <Text variant="bodySmall" tone="muted" numberOfLines={2}>
+                    {detail}
+                </Text>
+            </View>
+            {value !== undefined && <Text variant="title">{value}</Text>}
+            <ChevronRight size={18} color={colors.mutedForeground} />
+        </Pressable>
+    );
+}
+
+// Ligne simple de compte (réglages, déconnexion)
+function ActionRow({
+    icon,
+    label,
+    destructive,
+    onPress
+}: {
+    icon: AppIconName;
+    label: string;
+    destructive?: boolean;
+    onPress: () => void;
+}) {
+    const { colors } = useTheme();
+    const color = destructive ? colors.destructive : colors.foreground;
+    return (
+        <Pressable
+            onPress={onPress}
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            style={styles.actionRow}
+        >
+            <AppIcon name={icon} size={20} color={color} />
+            <Text variant="body" style={{ color }}>
+                {label}
+            </Text>
+        </Pressable>
+    );
+}
+
 const styles = StyleSheet.create({
+    cards: {
+        marginTop: 16,
+        gap: 10
+    },
+    card: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        padding: 14,
+        borderRadius: radius.lg,
+        borderWidth: StyleSheet.hairlineWidth
+    },
+    cardText: {
+        flex: 1,
+        gap: 2
+    },
+    actionRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        minHeight: 44
+    },
     screen: {
         flex: 1
     },
@@ -223,16 +397,6 @@ const styles = StyleSheet.create({
         alignItems: "center",
         justifyContent: "center",
         backgroundColor: "rgba(15, 20, 25, 0.6)"
-    },
-    divider: {
-        height: StyleSheet.hairlineWidth,
-        marginTop: 12
-    },
-    // Fil vide sous le profil
-    empty: {
-        textAlign: "center",
-        marginTop: 32,
-        paddingHorizontal: 16
     },
     // Pleine largeur, hauteur = largeur / 4 (proportions de l'illustration)
     cover: {
