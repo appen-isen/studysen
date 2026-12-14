@@ -2,9 +2,17 @@ import ProfileScreen from "@/app/(tabs)/settings";
 import { PageHeader } from "@/components/Page";
 import { ThemeProvider } from "@/providers/ThemeProvider";
 import useProfileStore from "@/stores/profileStore";
+import useAbsencesStore from "@/stores/absencesStore";
 import useSettingsStore from "@/stores/settingsStore";
+import type { Absence } from "@/webAurion/utils/AbsenceUtils";
 import { usePlanningStore } from "@/stores/webaurionStore";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import {
+    act,
+    fireEvent,
+    render,
+    screen,
+    waitFor
+} from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 jest.mock("@react-native-async-storage/async-storage", () =>
@@ -24,9 +32,12 @@ jest.mock("react-native-reanimated", () => ({
 jest.mock("expo-system-ui", () => ({
     setBackgroundColorAsync: jest.fn(() => Promise.resolve())
 }));
+const mockLogout = jest.fn();
+jest.mock("@/services/auth", () => ({ logout: () => mockLogout() }));
 const mockRouter = {
     navigate: jest.fn(),
     push: jest.fn(),
+    replace: jest.fn(),
     back: jest.fn(),
     canGoBack: jest.fn(() => false)
 };
@@ -46,9 +57,30 @@ const initialSettings = useSettingsStore.getState();
 beforeEach(() => {
     useSettingsStore.setState({ ...initialSettings, isLoaded: true }, true);
     usePlanningStore.setState({ planning: [] });
+    useAbsencesStore.setState({ report: null, submittedIds: [] });
     useProfileStore.setState({ photo: undefined, updatedAt: undefined });
     jest.clearAllMocks();
 });
+
+const absence = (id: string, kind: Absence["kind"]): Absence => ({
+    id,
+    date: "2026-12-03",
+    dateLabel: "03/12/2026",
+    start: "08:00",
+    end: "10:00",
+    duration: "2:00",
+    reason: "",
+    kind,
+    course: "",
+    instructor: "",
+    discipline: ""
+});
+
+function setReport(absences: Absence[], totalDuration = "") {
+    useAbsencesStore.setState({
+        report: { absences, total: absences.length, totalDuration }
+    });
+}
 
 async function renderProfile() {
     await render(
@@ -63,7 +95,9 @@ async function renderProfile() {
 describe("Profile page", () => {
     it("shows the student's identity and academic information only", async () => {
         await act(() => {
-            useSettingsStore.getState().setSettings("username", "Camille Martin");
+            useSettingsStore
+                .getState()
+                .setSettings("username", "Camille Martin");
             usePlanningStore.setState({
                 planning: [
                     {
@@ -90,8 +124,6 @@ describe("Profile page", () => {
         expect(screen.getByText("2025-2026")).toBeTruthy();
         // Chiffres (moyenne, nombre de notes)
         expect(screen.getByLabelText(/^Moyenne générale/)).toBeTruthy();
-        // Sous le trait, comme un fil X vide
-        expect(screen.getByText("Aucune activité récente")).toBeTruthy();
         // Couverture ISEN : pleine largeur, proportions 4:1 (s'adapte au téléphone)
         expect(screen.getByLabelText(/^ISEN Ouest : campus/)).toHaveStyle({
             width: "100%",
@@ -99,17 +131,88 @@ describe("Profile page", () => {
         });
 
         // Plus de réglages ni d'actions de compte sur cette page (panneau latéral)
-        for (const removed of ["Paramètres", "Notifications", "Signaler un problème", "Application"]) {
+        for (const removed of [
+            "Paramètres",
+            "Notifications",
+            "Signaler un problème",
+            "Application"
+        ]) {
             expect(screen.queryByText(removed)).toBeNull();
         }
         expect(screen.queryByLabelText("Se déconnecter")).toBeNull();
         expect(screen.queryByLabelText("Choisir le thème")).toBeNull();
     });
 
-    it("opens the grades from the figures row", async () => {
+    it("opens the grades from the grades card", async () => {
         await renderProfile();
-        await fireEvent.press(screen.getByLabelText(/^Moyenne générale/));
+        await fireEvent.press(screen.getByLabelText(/^Mes notes/));
         expect(mockRouter.navigate).toHaveBeenLastCalledWith("/notes");
+    });
+
+    it("shows the absences waiting for a justification, not the submitted ones", async () => {
+        setReport(
+            [
+                absence("1", "unjustified"),
+                absence("2", "late"),
+                absence("3", "unjustified"),
+                absence("4", "justified")
+            ],
+            "6:00"
+        );
+        useAbsencesStore.setState({ submittedIds: ["3"] });
+        await renderProfile();
+
+        const card = screen.getByLabelText(/^Absences/);
+        expect(card.props.accessibilityLabel).toBe(
+            "Absences 2, À justifier · 6:00 au total"
+        );
+        await fireEvent.press(card);
+        expect(mockRouter.push).toHaveBeenLastCalledWith("/absences");
+    });
+
+    it("says nothing is left to justify", async () => {
+        setReport([absence("1", "justified")]);
+        await renderProfile();
+        expect(
+            screen.getByLabelText(/^Absences/).props.accessibilityLabel
+        ).toBe("Absences 0, Rien à justifier");
+    });
+
+    it("says absences are not synchronised yet", async () => {
+        await renderProfile();
+        expect(
+            screen.getByLabelText(/^Absences/).props.accessibilityLabel
+        ).toBe("Absences –, Pas encore synchronisées");
+    });
+
+    it("opens the free rooms from its card", async () => {
+        await renderProfile();
+        await fireEvent.press(screen.getByLabelText(/^Salles libres/));
+        expect(mockRouter.push).toHaveBeenLastCalledWith("/free-rooms");
+    });
+
+    it("opens the settings", async () => {
+        await renderProfile();
+        await fireEvent.press(screen.getByLabelText("Réglages"));
+        expect(mockRouter.push).toHaveBeenLastCalledWith("/preferences");
+    });
+
+    it("logs out only after confirmation", async () => {
+        await renderProfile();
+        await fireEvent.press(screen.getByLabelText("Déconnexion"));
+        expect(mockLogout).not.toHaveBeenCalled();
+
+        await fireEvent.press(await screen.findByText("Confirmer"));
+        expect(mockLogout).toHaveBeenCalledTimes(1);
+        expect(mockRouter.replace).toHaveBeenCalledWith("/login");
+    });
+
+    it("keeps the session when the logout is cancelled", async () => {
+        await renderProfile();
+        await fireEvent.press(screen.getByLabelText("Déconnexion"));
+        await fireEvent.press(await screen.findByText("Annuler"));
+        expect(mockLogout).not.toHaveBeenCalled();
+        expect(mockRouter.replace).not.toHaveBeenCalled();
     });
 
     it("goes back from the cover button (home when there is no history)", async () => {
@@ -147,9 +250,9 @@ describe("Profile page", () => {
         await fireEvent.press(
             screen.getByLabelText("Masquer ma photo de profil")
         );
-        expect(
-            useSettingsStore.getState().settings.hideProfilePhoto
-        ).toBe(true);
+        expect(useSettingsStore.getState().settings.hideProfilePhoto).toBe(
+            true
+        );
         expect(screen.queryByLabelText("Photo de profil")).toBeNull();
     });
 
@@ -181,7 +284,9 @@ describe("Profile page", () => {
             </ThemeProvider>
         );
         await fireEvent.press(screen.getByLabelText("Retour vers Accueil"));
-        await waitFor(() => expect(mockRouter.navigate).toHaveBeenCalledWith("/"));
+        await waitFor(() =>
+            expect(mockRouter.navigate).toHaveBeenCalledWith("/")
+        );
         expect(mockRouter.back).not.toHaveBeenCalled();
     });
 });
